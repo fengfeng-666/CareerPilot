@@ -19,14 +19,16 @@ def run(url):
         page.screenshot(path=str(result_dir / "home-desktop.png"))
         page.get_by_role("button", name="制作简历", exact=True).click()
         page.get_by_label("展示名（必填）", exact=True).fill("合成前端测试同学")
+        page.get_by_role("button", name="专业技能", exact=True).click()
         page.get_by_role("button", name="添加技能", exact=True).click()
         page.get_by_label("技能名称", exact=True).fill("Java")
         page.get_by_label("自述熟练程度", exact=True).fill("课程学习过")
+        page.get_by_role("button", name="教育经历", exact=True).click()
         page.get_by_role("button", name="添加教育经历", exact=True).click()
         page.get_by_label("学校", exact=True).fill("合成大学")
         page.get_by_label("学历 / 学位", exact=True).fill("本科")
         page.get_by_role("button", name="保存简历", exact=True).click()
-        page.get_by_text("简历已保存。", exact=True).wait_for()
+        page.wait_for_function("document.querySelector('.resume-save-state')?.textContent.includes('已保存')")
         page.get_by_role("button", name="开始画像分析", exact=True).click()
         page.get_by_label("我已了解处理方式。", exact=True).check()
         page.get_by_role("button", name="开始分析", exact=True).click()
@@ -60,7 +62,7 @@ def run(url):
         page.get_by_role("button", name="开始画像分析", exact=True).click()
         page.get_by_text("有未保存的修改，请先保存。", exact=True).wait_for()
         page.get_by_role("button", name="保存新版本", exact=True).click()
-        page.get_by_text("简历已保存。", exact=True).wait_for()
+        page.wait_for_function("document.querySelector('.resume-save-state')?.textContent.includes('已保存')")
         page.get_by_role("button", name="版本记录", exact=True).click()
         assert page.locator(".version-list li").count() == 2
         page.keyboard.press("Escape")
@@ -81,6 +83,8 @@ def run(url):
         assert page.get_by_label("学历 / 学位", exact=True).input_value() == "本科"
         page.get_by_role("button", name="确认并保存", exact=True).click()
         page.get_by_role("heading", name="我的简历", exact=True).wait_for()
+        page.get_by_role("button", name="教育经历", exact=True).click()
+        page.get_by_label("学校", exact=True).wait_for()
         print("PASS destructive confirmation, data reset, asynchronous import and full field review")
 
         for width in (375, 390, 768, 1440):
@@ -92,6 +96,11 @@ def run(url):
         page.set_viewport_size({"width": 390, "height": 844})
         page.goto(url + "#resume")
         page.get_by_label("展示名（必填）", exact=True).fill("A" * 80)
+        page.get_by_role("button", name="预览", exact=True).click()
+        assert page.locator(".resume-preview-pane").is_visible()
+        assert "A" * 80 in page.locator(".resume-preview").inner_text()
+        page.get_by_role("button", name="编辑", exact=True).click()
+        assert page.get_by_label("展示名（必填）", exact=True).input_value() == "A" * 80
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.screenshot(path=str(result_dir / "resume-mobile.png"))
         assert page.locator(".mobile-nav a").evaluate_all("(items) => items.every(item => item.getBoundingClientRect().height >= 44)")

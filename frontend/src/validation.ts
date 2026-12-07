@@ -16,6 +16,9 @@ export function validateResume(content: ResumeContent): Record<string, string> {
   content.education.forEach((entry, index) => {
     if (entry.startDate && entry.endDate && entry.endDate < entry.startDate) errors[`education.${index}.endDate`] = "结束日期不能早于开始日期。";
   });
+  content.experiences.forEach((entry, index) => {
+    if (entry.startDate && entry.endDate && entry.endDate < entry.startDate) errors[`experiences.${index}.endDate`] = "结束日期不能早于开始日期。";
+  });
   return errors;
 }
 export function safeLink(value: string) {

@@ -10,6 +10,7 @@ import type {
   Skill,
   StudyStatus,
 } from "../domain";
+import type { ResumeSection } from "./ResumeWorkspace";
 
 export interface ResumeEditorProps {
   content: ResumeContent;
@@ -17,6 +18,7 @@ export interface ResumeEditorProps {
   errors?: Record<string, string>;
   disabled?: boolean;
   prefix?: string;
+  section?: ResumeSection;
 }
 
 type CollectionKey = "education" | "skills" | "projects" | "experiences" | "links";
@@ -131,6 +133,7 @@ function Entry({
 }) {
   return (
     <div
+      id={id}
       className="entry"
       role="group"
       aria-labelledby={`${id}-heading`}
@@ -214,14 +217,20 @@ function StringListEditor({
 }
 
 export function ResumeEditor({
-  content, onChange, errors = {}, disabled = false, prefix,
+  content, onChange, errors = {}, disabled = false, prefix, section,
 }: ResumeEditorProps) {
   const instanceId = useId();
   const baseId = `${prefix ? `${prefix}-` : ""}resume-editor-${instanceId}`;
   const fieldId = (path: string) => `${baseId}-${path}`;
 
   const updateCollection = <K extends CollectionKey,>(key: K, values: ResumeContent[K]) => {
-    if (!disabled) onChange({ ...content, [key]: values });
+    if (!disabled) {
+      const added = values.length > content[key].length;
+      onChange({ ...content, [key]: values });
+      if (added) requestAnimationFrame(() => {
+        document.getElementById(fieldId(`${key}.${values.length - 1}`))?.querySelector<HTMLElement>("input,textarea,select")?.focus();
+      });
+    }
   };
   const changeEducation = (index: number, patch: Partial<Education>) =>
     updateCollection("education", patchItem(content.education, index, patch));
@@ -269,7 +278,7 @@ export function ResumeEditor({
 
   return (
     <>
-      <EditorSection id={fieldId("basic")} title="基本信息" disabled={disabled} error={errors.basic}>
+      {(!section || section === "basic") && <EditorSection id={fieldId("basic")} title="基本信息" disabled={disabled} error={errors.basic}>
         <div className="form-grid">
           {field("basic.displayName", "展示名", content.basic.displayName, (displayName) => {
             if (!disabled) onChange({ ...content, basic: { ...content.basic, displayName } });
@@ -298,9 +307,9 @@ export function ResumeEditor({
             )}
           </div>
         </div>
-      </EditorSection>
+      </EditorSection>}
 
-      <EditorSection
+      {(!section || section === "education") && <EditorSection
         id={fieldId("education")} title="教育经历" disabled={disabled} error={errors.education}
         onAdd={() => updateCollection("education", [...content.education, {
           id: newId(), school: "", major: "", degree: "", studyStatus: "UNKNOWN", startDate: null, endDate: null,
@@ -333,9 +342,9 @@ export function ResumeEditor({
             </Entry>
           );
         })}
-      </EditorSection>
+      </EditorSection>}
 
-      <EditorSection
+      {(!section || section === "skills") && <EditorSection
         id={fieldId("skills")} title="技能" disabled={disabled} error={errors.skills}
         onAdd={() => updateCollection("skills", [...content.skills, {
           id: newId(), name: "", selfReportedLevel: "", practiceDescription: "",
@@ -362,9 +371,9 @@ export function ResumeEditor({
             </Entry>
           );
         })}
-      </EditorSection>
+      </EditorSection>}
 
-      <EditorSection
+      {(!section || section === "projects") && <EditorSection
         id={fieldId("projects")} title="项目经历" disabled={disabled} error={errors.projects}
         onAdd={() => updateCollection("projects", [...content.projects, {
           id: newId(), name: "", goal: "", role: "", technologies: [], work: "", outcomes: [],
@@ -394,9 +403,9 @@ export function ResumeEditor({
             </Entry>
           );
         })}
-      </EditorSection>
+      </EditorSection>}
 
-      <EditorSection
+      {(!section || section === "experiences") && <EditorSection
         id={fieldId("experiences")} title="实践与工作经历" disabled={disabled} error={errors.experiences}
         onAdd={() => updateCollection("experiences", [...content.experiences, {
           id: newId(), type: "", organization: "", role: "", work: "", outcomes: [], startDate: null, endDate: null,
@@ -430,9 +439,9 @@ export function ResumeEditor({
             </Entry>
           );
         })}
-      </EditorSection>
+      </EditorSection>}
 
-      <EditorSection
+      {(!section || section === "links") && <EditorSection
         id={fieldId("links")} title="链接" disabled={disabled} error={errors.links}
         onAdd={() => updateCollection("links", [...content.links, { id: newId(), label: "", url: "" }])}
       >
@@ -454,7 +463,7 @@ export function ResumeEditor({
             </Entry>
           );
         })}
-      </EditorSection>
+      </EditorSection>}
     </>
   );
 }

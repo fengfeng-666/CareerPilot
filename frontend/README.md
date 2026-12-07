@@ -44,6 +44,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/frontend.ps1 -Action
 - src/App.tsx：应用壳和七个页面，四个一级导航，无统计、公告、宣传或演示控制区。
 - src/components/ResumeEditor.tsx：结构化多条教育、技能、项目、经历及链接，学历和日期、就近错误、增删。
 - src/components/ResumePreview.tsx：固定结构预览，只展示非空材料。
+- src/components/ResumeWorkspace.tsx：参考用户截图的模块导航、当前模块编辑和实时预览三栏；窄屏切换编辑／预览，唯一保存操作位于顶部，校验失败切回错误模块。
 - src/store.tsx：工作区读取、操作锁、幂等键重用、任务轮询。
 - src/domain.ts：前端类型草案，未替代阶段 A 的完整机器契约。
 - src/services/demo.ts：隔离内存演示适配。
@@ -70,6 +71,8 @@ python frontend/scripts/browser_check.py
 ```
 
 浏览器截图生成到 test-results/，不提交这些测试产物。测试不写到用户界面。实际结果见 [验证记录](verification.md)。
+
+三栏编辑器单独检查：`python frontend/scripts/resume_workspace_check.py --url <演示模式页面地址>`。测试模块切换、草稿保留、新增聚焦、重复校验失败及六种宽度。没有复制 Magic Resume 的代码、素材或字体；不新增主题、模板、富文本、AI 润色、自动保存或导出。
 
 ## 真实后端接入前的约定
 

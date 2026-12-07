@@ -4,19 +4,68 @@
 
 CareerPilot 面向计算机类在校生与应届生，从用户导入或制作的简历出发，通过证据整理、必要澄清和用户确认形成能力画像，再提供可解释的职业方向探索建议，由用户主动选择感兴趣的方向。
 
-> 当前状态：已建立 React + TypeScript + Vite 前端页面工程，保留独立设计原型。当前默认使用明确标注的内存演示适配器；没有业务后端、真实模型或已完成的全部 MVP 验收。项目名使用 CareerPilot，最终毕设题目未确定；首版网页端，后续小程序。
+> 当前状态：已有 React + TypeScript + Vite 前端与 Java 21 + Spring Boot 业务后端，支持注册登录、简历持久化及版本、模型配置管理，保留独立设计原型。一键启动使用真实 API；单独启动前端仍默认使用内存演示。尚未实现简历文件解析、Python AI 服务、真实模型调用、画像分析和方向推荐，全部 MVP 尚未验收。项目名使用 CareerPilot，最终毕设题目未确定；首版网页端，后续小程序。
 
-## 启动前端
+## 一键启动项目
 
-在项目根目录执行：
+Windows 10／11（PowerShell 5.1 或更高版本）下，双击项目根目录的 `start.cmd`，或在项目根目录执行：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/frontend.ps1 -Action dev
+.\start.cmd
 ```
 
-通常访问 http://127.0.0.1:5173/。已装 Node.js 的环境也可在 frontend/ 内执行 `npm ci`、`npm run dev`。
+也可以直接运行 PowerShell 脚本：
 
-[前端说明](frontend/README.md)包含数据模式、构建、测试和后端接入边界。当前演示不上传文件、不调用模型，刷新清除资料；不要填真实简历。
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1
+```
+
+脚本会自动准备项目内的 Node.js 24、JDK 21、Maven 和前端依赖，依次启动后端、等待健康检查、启动 API 模式前端，并检查代理连通性后打开浏览器。首次运行需要联网下载工具和依赖，不需要管理员权限，不修改系统工具安装；后续复用 `.tools/` 缓存和前端依赖，`package-lock.json` 变化时重新执行 `npm ci`。首次使用此启动器也会执行一次 `npm ci`。
+
+- 前端：http://127.0.0.1:5173/。
+- 后端健康检查：http://127.0.0.1:8080/api/v1/health。
+- 首次进入请注册账号，没有默认账号；密码至少 10 个字符。
+- 默认使用本地持久化 H2，数据保存在 `backend/data/`，无需另外安装 MySQL。重新启动后数据保留，但需要重新登录。
+- 保持启动终端打开，按 `Ctrl+C` 停止本次启动的两个服务及其子进程；不要直接关闭窗口，以便执行清理。不会删除数据库或停止其他已运行的服务。
+- 每次启动的前后端输出分别保存在 `.tools/logs/start/<本次运行编号>/` 下，终端会显示确切路径；这些文件不提交 Git，不要在日志中输出真实简历或密钥。
+
+可选运行方式：
+
+```powershell
+# 不自动打开浏览器
+.\start.cmd -NoBrowser
+
+# 已准备好依赖时跳过工具下载和 npm ci
+.\start.cmd -SkipInstall
+
+# 只检查本地工具、前端依赖和端口，不下载、不启动
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1 -Check
+
+# 端口被占用时改用其他端口，前端代理会同步调整
+.\start.cmd -BackendPort 18080 -FrontendPort 15173
+
+# 首次 Maven 下载较慢时，延长每个服务的启动等待时间（秒）
+.\start.cmd -StartupTimeoutSeconds 600
+
+# 启动并检查前后端及 API 代理，成功后立即停止，不打开浏览器
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1 -SkipInstall -SmokeTest
+```
+
+端口占用、依赖安装失败、服务退出或健康检查超时会明确报错，并停止本次已启动的服务。脚本不会自动终止占用端口的进程；请自行确认并停止旧服务，或指定其他端口。当前 Vite 还会阻止同一前端工程的重复开发进程；确实需要并行调试时，可显式加 `-AllowConcurrentFrontend`，同时选择不同端口、为第二个后端设置独立的 `DATABASE_URL`，并使用 `-SkipInstall` 避免重新安装依赖干扰原进程。更改端口不会自动隔离数据库，默认 H2 文件不能被两个后端同时使用。普通运行不需要此选项。
+
+`-SkipInstall` 不检查依赖是否与锁文件一致，更新依赖后请用默认方式启动。`-Check` 不验证 Maven 缓存完整性、数据库连接或模型可用性。
+
+启动器继承当前终端的数据库和模型环境变量，不自动加载 `.env` 文件；从资源管理器双击时无法继承另一个终端中临时设置的变量。默认无需配置模型即可运行登录和简历业务。需要保存模型 API 密钥时，先在同一终端安全设置 `MODEL_ENCRYPTION_KEY`（Base64 编码的 32 字节随机密钥）与 `MODEL_ALLOWED_HOSTS`（允许的精确域名），再运行启动命令；不要把密钥写进脚本、README 或前端变量，也不要每次重建主密钥。保存模型配置不代表已接入模型调用。MySQL 和模型配置详见[后端说明](backend/README.md)。
+
+### 单独启动前端演示
+
+只看界面、不启动后端时，在已准备 Node.js 和前端依赖的环境中执行：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/frontend.ps1 -Action dev -Mode demo
+```
+
+通常访问 http://127.0.0.1:5173/。已装 Node.js 的环境也可在 `frontend/` 内执行 `npm ci`、`npm run dev`。[前端说明](frontend/README.md)包含构建和测试方法；部分旧状态描述尚未同步，以本页和[后端说明](backend/README.md)为准。演示模式不上传文件、不调用模型，刷新清除资料；本地 API 也尚非生产安全验收环境，请使用合成数据，不要填真实简历。
 
 ## 查看设计
 
@@ -66,14 +115,14 @@ Agent 能力重点是受约束的工具调用、信息不足时进入澄清分�
 
 ## 技术方向
 
-前端为本轮已采用的实现，其余为待确认的架构建议：
+前端和基础业务后端已有实现，其余为后续架构建议：
 
 | 部分 | 建议职责与方案 |
 |---|---|
 | 前端 | React + TypeScript + Vite、轻量 CSS；结构化页面与演示／API 适配边界 |
-| Java 业务后端 | 用户、访问控制、简历版本、任务、画像、方向选择；框架待定 |
+| Java 业务后端 | Java 21 + Spring Boot + JDBC；已实现用户、访问控制、简历版本、模型配置，任务／画像／推荐待开发 |
 | Python AI 服务 | 证据分析、澄清分支、受控工具与结构化输出；框架及模型待定 |
-| MySQL | 业务状态、输入快照和结果版本的可信存储 |
+| 数据库 | 本地默认持久化 H2，已提供 MySQL 配置；MySQL 及完整业务存储尚待验收 |
 | 文件存储 | 私有原始简历存储；本地目录或对象存储方案待定 |
 | 任务调度 | 建议先持久化任务加数据库领取；可替换为 RocketMQ 分发 |
 | Redis | 仅在缓存或限流确有需要时接入，不作为结果唯一存储 |
@@ -112,7 +161,7 @@ Agent 能力重点是受约束的工具调用、信息不足时进入澄清分�
 
 ## 如何开始
 
-前端已可安装、启动、测试和构建，见上方命令与[前端说明](frontend/README.md)。后续业务开发按[开发计划](docs/development-plan.md)确认数据契约、身份、模型及存储后联调；不将内存演示当成已完成产品。
+按上方一键启动命令运行前后端，具体能力与限制见[后端说明](backend/README.md)，前端构建与测试见[前端说明](frontend/README.md)。后续业务开发按[开发计划](docs/development-plan.md)继续完善数据契约、任务、模型及存储；不将基础业务切片或内存演示当成已完成产品。
 
 ## 参考与许可
 

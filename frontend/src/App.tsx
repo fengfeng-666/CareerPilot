@@ -9,6 +9,7 @@ import { gateway } from "./services";
 import { validateResume } from "./validation";
 import { ResumeEditor } from "./components/ResumeEditor";
 import { ResumePreview } from "./components/ResumePreview";
+import { ResumeWorkspace } from "./components/ResumeWorkspace";
 import { Dialog } from "./components/Dialog";
 import { Login } from "./components/Login";
 import { ModelSettings } from "./components/ModelSettings";
@@ -62,6 +63,7 @@ export function App() {
   const [conflict, setConflict] = useState(false);
   const [importDraft, setImportDraft] = useState<ResumeContent | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [validationAttempt, setValidationAttempt] = useState(0);
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
   const [modal, setModal] = useState<Modal | null>(null);
@@ -138,12 +140,14 @@ export function App() {
       loadedVersion.current = loadedProfile.current = loadedImport.current = null;
     } catch (failure) { setMessage(failure instanceof Error ? failure.message : "退出失败。"); setFailed(true); }
   }
-  function updateDraft(content: ResumeContent) { setDraft(content); setDirty(true); setErrors({}); }
+  function updateDraft(content: ResumeContent) { setDraft(content); setDirty(true); setErrors(previous => Object.keys(previous).length ? validateResume(content) : previous); }
   async function save(event: FormEvent) {
     event.preventDefault();
     const validation = validateResume(draft); setErrors(validation);
-    if (Object.keys(validation).length) return;
-    const ok = await action(() => run((service, options) => service.saveResume(draft, options), "save-resume", draft, { expectedVersion: draftBase }), "简历已保存。");
+    if (Object.keys(validation).length) {
+      setValidationAttempt(previous => previous + 1); setMessage("请修正标记的字段。"); setFailed(true); return;
+    }
+    const ok = await action(() => run((service, options) => service.saveResume(draft, options), "save-resume", draft, { expectedVersion: draftBase }));
     if (ok) { setDirty(false); loadedVersion.current = null; }
   }
   async function beginAnalysis() {
@@ -202,13 +206,11 @@ export function App() {
       <div className="actions">{button("导入简历", () => navigate("import"), !task)}{button(version ? "编辑简历" : "制作简历", () => navigate("resume"))}</div>{feedback}
     </>;
     if (route === "resume") return <>
-      <div className="row">{version && <span className="meta">当前 v{version.versionNo}</span>}{workspace.versions.length > 0 && button("版本记录", () => showModal({ type: "versions" }))}</div>
       {mode === "demo" && !version && <p className="input-note">仅填写合成资料，刷新后清除。</p>}
       {dirty && version?.versionNo !== draftBase && <p className="feedback error">服务器已有新版本，当前草稿保留；请查看版本记录后重新核对。</p>}
-      <div className="editor-layout"><form onSubmit={event => void save(event)}>
-        <ResumeEditor content={draft} onChange={updateDraft} errors={errors} disabled={busy} />
-        {feedback}<div className="actions"><button className="btn btn-primary" disabled={busy} type="submit">{busy ? "保存中…" : version ? "保存新版本" : "保存简历"}</button>{version && button("开始画像分析", () => void beginAnalysis())}</div>
-      </form><aside><h2>预览</h2><ResumePreview content={draft} /></aside></div>
+      <ResumeWorkspace content={draft} onChange={updateDraft} errors={errors} validationAttempt={validationAttempt} busy={busy} dirty={dirty} version={version?.versionNo}
+        onSave={event => void save(event)} onVersions={workspace.versions.length ? () => showModal({ type: "versions" }) : undefined}
+        onAnalyze={version ? () => void beginAnalysis() : undefined} feedback={feedback} />
     </>;
     if (route === "import") {
       if (workspace.capabilities?.resumeImport === false) return empty("文件解析尚未接入。", "resume", "手工填写");
@@ -332,7 +334,7 @@ export function App() {
     <a className="skip-link" href="#main" onClick={event => { event.preventDefault(); document.getElementById("main")?.focus(); }}>跳到主要内容</a>
     <aside className="sidebar"><a className="brand" href="#home"><img src={logo} alt="CareerPilot" /></a>{nav()}<div className="sidebar-utilities"><a href="#models">模型配置</a><a className="privacy-link" href="#privacy">资料与隐私</a></div></aside>
     <div className="app-shell"><header className="topbar"><a className="mobile-brand" href="#home"><img src={logo} alt="CareerPilot" /></a>{mode === "demo" && <span className="mode-label">演示模式 · 内存数据 · 非真实 AI</span>}<div className="mobile-privacy"><a href="#models">模型配置</a><a href="#privacy">资料与隐私</a></div></header>
-      <main id="main" tabIndex={-1}><h1>{titles[route]}</h1>{loading ? <p role="status">正在读取…</p> : loadError ? <><p className="feedback error" role="alert">{loadError}</p>{button("重新读取", () => void refresh(), true)}</> : page()}</main>
+      <main id="main" className={route === "resume" ? "resume-page" : undefined} tabIndex={-1}><h1>{titles[route]}</h1>{loading ? <p role="status">正在读取…</p> : loadError ? <><p className="feedback error" role="alert">{loadError}</p>{button("重新读取", () => void refresh(), true)}</> : page()}</main>
     </div>{nav(true)}
     {modal && <Dialog title={modalTitle} onClose={() => { if (!busy) setModal(null); }}>{modalContent()}</Dialog>}
   </>;

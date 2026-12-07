@@ -22,13 +22,13 @@ def run(url):
         page.get_by_role("button", name="制作简历", exact=True).click()
         page.get_by_label("展示名（必填）", exact=True).fill("后端联调合成资料")
         page.get_by_role("button", name="保存简历", exact=True).click()
-        page.get_by_text("简历已保存。", exact=True).wait_for()
+        page.wait_for_function("document.querySelector('.resume-save-state')?.textContent.includes('已保存')")
         page.reload()
         page.get_by_label("展示名（必填）", exact=True).wait_for()
         assert page.get_by_label("展示名（必填）", exact=True).input_value() == "后端联调合成资料"
         page.get_by_label("展示名（必填）", exact=True).fill("后端联调第二版")
         page.get_by_role("button", name="保存新版本", exact=True).click()
-        page.get_by_text("简历已保存。", exact=True).wait_for()
+        page.wait_for_function("document.querySelector('.resume-save-state')?.textContent.includes('已保存')")
         page.get_by_role("button", name="版本记录", exact=True).click()
         assert page.locator(".version-list li").count() == 2
         page.keyboard.press("Escape")
