@@ -10,8 +10,12 @@ import { validateResume } from "./validation";
 import { ResumeEditor } from "./components/ResumeEditor";
 import { ResumePreview } from "./components/ResumePreview";
 import { Dialog } from "./components/Dialog";
+import { Login } from "./components/Login";
+import { ModelSettings } from "./components/ModelSettings";
+import { currentUser, logout } from "./auth";
+import type { User } from "./auth";
 
-const titles: Record<string, string> = { home: "总览", resume: "我的简历", import: "导入简历", task: "分析进度", profile: "能力画像", directions: "方向探索", privacy: "资料与隐私" };
+const titles: Record<string, string> = { home: "总览", resume: "我的简历", import: "导入简历", task: "分析进度", profile: "能力画像", directions: "方向探索", privacy: "资料与隐私", models: "模型配置" };
 const statusNames = { QUEUED: "已排队", RUNNING: "处理中", WAITING_INPUT: "等待补充", WAITING_CONFIRMATION: "等待确认画像", SUCCEEDED: "分析已完成", FAILED: "分析失败", CANCELLED: "已取消" };
 const sourceNames = { FILE_EXTRACT: "原文提取", USER_INPUT: "用户填写", USER_CORRECTION: "用户纠正", CLARIFICATION: "澄清回答" };
 type Modal = { type: "notice"; notice: Notice } | { type: "sources"; sources: Source[]; basis: string } | { type: "version"; version: ResumeVersion }
@@ -31,7 +35,25 @@ const navigate = (route: string) => { location.hash = route; };
 
 export function App() {
   const route = useRoute();
-  const { workspace, loading, busy, error: loadError, refresh, run, mode } = useApp();
+  const { workspace, loading, busy, error: loadError, refresh, reset, run, mode } = useApp();
+  const [user, setUser] = useState<User | null | undefined>(mode === "demo" ? null : undefined);
+  useEffect(() => {
+    if (mode !== "api") return;
+    let cancelled = false;
+    void currentUser().then(value => { if (!cancelled) setUser(value); }).catch(() => { if (!cancelled) setUser(null); });
+    return () => { cancelled = true; };
+  }, [mode]);
+  useEffect(() => {
+    if (mode !== "api") return;
+    const expire = () => {
+      reset(); setUser(null); setDirty(false); setProfileDirty(false); setDraft(emptyContent()); setDraftBase(undefined);
+      setClaims([]); setPreferences({ interests: [], locationPreference: null, jobIntent: null }); setAnswers({}); setSelection([]);
+      setFile(null); setImportDraft(null); setModal(null); setMessage("");
+      loadedVersion.current = loadedProfile.current = loadedImport.current = null;
+    };
+    window.addEventListener("careerpilot:session-expired",expire);
+    return () => window.removeEventListener("careerpilot:session-expired",expire);
+  }, [mode]);
   const version = latestVersion(workspace), task = latestTask(workspace), profile = workspace.profile;
   const [draft, setDraft] = useState(emptyContent);
   const [dirty, setDirty] = useState(false);
@@ -108,6 +130,14 @@ export function App() {
     }
   }
   function showModal(value: Modal) { setModal(value); setModalError(""); setConsentChecked(false); }
+  async function signOut() {
+    try {
+      await logout(); reset(); setUser(null); setDirty(false); setProfileDirty(false); setDraft(emptyContent());
+      setClaims([]); setPreferences({ interests: [], locationPreference: null, jobIntent: null });
+      setAnswers({}); setSelection([]); setFile(null); setImportDraft(null); setModal(null);
+      loadedVersion.current = loadedProfile.current = loadedImport.current = null;
+    } catch (failure) { setMessage(failure instanceof Error ? failure.message : "退出失败。"); setFailed(true); }
+  }
   function updateDraft(content: ResumeContent) { setDraft(content); setDirty(true); setErrors({}); }
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -117,6 +147,7 @@ export function App() {
     if (ok) { setDirty(false); loadedVersion.current = null; }
   }
   async function beginAnalysis() {
+    if (workspace.capabilities?.analysis === false) { setMessage("画像执行器尚未接入。请先在模型配置中保存服务参数。"); setFailed(true); return; }
     if (dirty && route === "resume") { setMessage("有未保存的修改，请先保存。"); setFailed(true); return; }
     if (!version) { navigate("resume"); return; }
     try { showModal({ type: "notice", notice: await gateway.getNotice() }); }
@@ -165,6 +196,7 @@ export function App() {
   const nextRoute = task?.status === "WAITING_CONFIRMATION" ? "profile" : task?.status === "SUCCEEDED" ? "directions" : "task";
 
   function page() {
+    if (route === "models") return mode === "api" ? <ModelSettings /> : <p>模型配置需要后端服务，请切换 API 模式。</p>;
     if (route === "home") return <>
       {task && <section className="current-task"><div><strong>简历 v{workspace.versions.find(v => v.id === task.resumeVersionId)?.versionNo ?? "—"}</strong><p>{task.isStale ? "输入已过期" : statusNames[task.status]}</p></div>{button(task.isStale ? "重新分析" : "继续", task.isStale ? () => void beginAnalysis() : () => navigate(nextRoute), true)}</section>}
       <div className="actions">{button("导入简历", () => navigate("import"), !task)}{button(version ? "编辑简历" : "制作简历", () => navigate("resume"))}</div>{feedback}
@@ -179,6 +211,7 @@ export function App() {
       </form><aside><h2>预览</h2><ResumePreview content={draft} /></aside></div>
     </>;
     if (route === "import") {
+      if (workspace.capabilities?.resumeImport === false) return empty("文件解析尚未接入。", "resume", "手工填写");
       const resource = workspace.import;
       return <>
         {resource?.status === "FAILED" && <p className="feedback error" role="alert">{resource.safeMessage ?? "解析失败，请重试或手工填写。"}</p>}
@@ -264,6 +297,7 @@ export function App() {
       </>;
     }
     return <>
+      {mode === "api" && user && <div className="row"><span className="meta">{user.username}</span>{button("退出登录", () => void signOut())}</div>}
       {mode === "demo" && <p className="input-note">当前为内存演示，刷新后清除。</p>}
       <dl className="data-list"><div><dt>简历</dt><dd>{version ? `v${version.versionNo}` : "未保存"}</dd></div><div><dt>画像</dt><dd>{profile ? profile.status === "CONFIRMED" ? "已确认" : "待确认" : "暂无"}</dd></div><div><dt>方向选择</dt><dd>{workspace.selection ? "已记录" : "未保存"}</dd></div></dl>
       {workspace.deletion && <p role="status">{workspace.deletion.status === "COMPLETED" ? "清理已完成。" : workspace.deletion.status === "FAILED" ? workspace.deletion.safeMessage ?? "清理失败，请稍后重试。" : "正在清理…"}</p>}
@@ -290,10 +324,14 @@ export function App() {
     }}>确认删除</button></div></>;
   }
   const modalTitle = modal?.type === "notice" ? "分析告知" : modal?.type === "sources" ? "证据" : modal?.type === "versions" ? "版本记录" : modal?.type === "version" ? `简历 v${modal.version.versionNo}` : modal?.type === "claim" ? "纠正结论" : modal?.type === "direction" ? `${modal.entry.name} · 依据与未知项` : "删除资料？";
+  if (mode === "api" && user === undefined) return <main><p role="status">正在检查会话…</p></main>;
+  if (mode === "api" && !user) return <Login onLogin={next => {
+    reset(); setDirty(false); setDraft(emptyContent()); setDraftBase(undefined); setClaims([]); setProfileDirty(false); setModal(null); setUser(next); loadedVersion.current = loadedProfile.current = loadedImport.current = null; void refresh();
+  }} />;
   return <>
     <a className="skip-link" href="#main" onClick={event => { event.preventDefault(); document.getElementById("main")?.focus(); }}>跳到主要内容</a>
-    <aside className="sidebar"><a className="brand" href="#home"><img src={logo} alt="CareerPilot" /></a>{nav()}<a className="privacy-link" href="#privacy">资料与隐私</a></aside>
-    <div className="app-shell"><header className="topbar"><a className="mobile-brand" href="#home"><img src={logo} alt="CareerPilot" /></a>{mode === "demo" && <span className="mode-label">演示模式 · 内存数据 · 非真实 AI</span>}<a className="mobile-privacy" href="#privacy">资料与隐私</a></header>
+    <aside className="sidebar"><a className="brand" href="#home"><img src={logo} alt="CareerPilot" /></a>{nav()}<div className="sidebar-utilities"><a href="#models">模型配置</a><a className="privacy-link" href="#privacy">资料与隐私</a></div></aside>
+    <div className="app-shell"><header className="topbar"><a className="mobile-brand" href="#home"><img src={logo} alt="CareerPilot" /></a>{mode === "demo" && <span className="mode-label">演示模式 · 内存数据 · 非真实 AI</span>}<div className="mobile-privacy"><a href="#models">模型配置</a><a href="#privacy">资料与隐私</a></div></header>
       <main id="main" tabIndex={-1}><h1>{titles[route]}</h1>{loading ? <p role="status">正在读取…</p> : loadError ? <><p className="feedback error" role="alert">{loadError}</p>{button("重新读取", () => void refresh(), true)}</> : page()}</main>
     </div>{nav(true)}
     {modal && <Dialog title={modalTitle} onClose={() => { if (!busy) setModal(null); }}>{modalContent()}</Dialog>}

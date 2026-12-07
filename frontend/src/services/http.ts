@@ -1,15 +1,17 @@
 import { ApiError, emptyWorkspace, latestTask, latestVersion } from "../domain";
 import type { Catalog, Claim, Gateway, Preferences, Profile, ResumeContent, ResumeResource, ResumeVersion, Workspace, WriteOptions } from "../domain";
+import { clearCsrf, getCsrfToken, getIdentityEpoch, sessionExpired } from "../auth";
 
 type Envelope<T> = { data: T; requestId?: string; error?: { code: string; message: string; retryable?: boolean } };
 type Page<T> = { items: T[] };
-export function createHttpGateway(base = "/api/v1", fetcher: typeof fetch = fetch): Gateway {
+export function createHttpGateway(base = "/api/v1", fetcher: typeof fetch = fetch, csrf: () => Promise<string> = getCsrfToken): Gateway {
   if (!base.startsWith("/") || base.startsWith("//")) throw new Error("API base must be a same-origin path.");
   let snapshot = emptyWorkspace();
   let writeRevision = 0;
   let loadSequence = 0;
   const unresolved = new Map<string, { path: string; method: string; body: unknown }>();
   async function request<T>(path: string, method = "GET", body?: unknown, options?: WriteOptions, signal?: AbortSignal): Promise<T> {
+    const session = getIdentityEpoch();
     if (options) {
       const frozen = unresolved.get(options.key);
       if (frozen) { path = frozen.path; method = frozen.method; body = frozen.body; }
@@ -17,17 +19,24 @@ export function createHttpGateway(base = "/api/v1", fetcher: typeof fetch = fetc
     }
     let response: Response;
     try {
+      const token = method === "GET" ? null : await csrf();
+      if (session !== getIdentityEpoch()) throw new ApiError("AUTH_CHANGED","会话已变化，请重新登录。");
       response = await fetcher(base.replace(/\/$/, "") + path, {
         method, credentials: "include", signal, headers: {
           ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }),
           ...(options ? { "Idempotency-Key": options.key } : {}),
+          ...(token ? { "X-CSRF-TOKEN": token } : {}),
         }, body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
       });
     } catch (error) {
+      if (error instanceof ApiError) throw error;
       if (signal?.aborted) throw error;
       throw new ApiError("NETWORK_ERROR", "无法连接服务，请检查网络后重试。", true);
     }
     let result: Envelope<T>;
+    if (session !== getIdentityEpoch()) throw new ApiError("AUTH_CHANGED","会话已变化，请重新登录。");
+    if (response.status === 401 && fetcher === fetch) sessionExpired();
+    else if (response.status === 403 && fetcher === fetch) clearCsrf();
     try { result = await response.json(); } catch {
       if (response.status === 401 || response.status === 403) {
         if (options) unresolved.delete(options.key);
@@ -54,41 +63,16 @@ export function createHttpGateway(base = "/api/v1", fetcher: typeof fetch = fetc
   function ensureCurrent() { ensureProfileCurrent(); if (snapshot.recommendation?.isStale) throw new ApiError("STALE_INPUT", "推荐结果已过期。"); }
   return {
     mode: "api",
+    reset() { writeRevision++; loadSequence++; unresolved.clear(); snapshot = emptyWorkspace(); },
     async load(signal) {
       const startRevision = writeRevision, sequence = ++loadSequence;
       const commit = (next: Workspace) => {
         if (startRevision === writeRevision && sequence === loadSequence) snapshot = next;
         return structuredClone(snapshot);
       };
-      const next: Workspace = { ...snapshot };
-      if (snapshot.deletion) {
-        next.deletion = await request(`/deletions/${encodeURIComponent(snapshot.deletion.id)}`, "GET", undefined, undefined, signal);
-        return commit(next);
-      }
-      const resumes = await request<Page<ResumeResource>>("/resumes?pageSize=1", "GET", undefined, undefined, signal);
-      if (!Array.isArray(resumes?.items)) throw new ApiError("INVALID_RESPONSE", "简历列表响应缺少 items。");
-      next.resume = resumes.items[0] ?? null;
-      next.versions = [];
-      if (next.resume) {
-        const detail = await request<ResumeResource & { versions: ResumeVersion[] }>(`/resumes/${encodeURIComponent(next.resume.id)}`, "GET", undefined, undefined, signal);
-        next.resume = detail;
-        next.versions = detail.versions ?? [];
-        if (!next.versions.some(v => v.id === detail.currentVersionId)) next.versions.push(await request(`/resumes/${encodeURIComponent(detail.id)}/versions/${encodeURIComponent(detail.currentVersionId)}`, "GET", undefined, undefined, signal));
-        next.tasks = (await request<Page<Workspace["tasks"][number]>>(`/analysis-tasks?resumeId=${encodeURIComponent(detail.id)}`, "GET", undefined, undefined, signal)).items;
-        const active = latestTask(next);
-        if (active?.clarificationRoundId) next.clarification = await request(`/analysis-tasks/${encodeURIComponent(active.id)}/clarifications/${encodeURIComponent(active.clarificationRoundId)}`, "GET", undefined, undefined, signal);
-        const profileId = active?.status === "WAITING_CONFIRMATION" ? active.draftProfileVersionId
-          : next.profile?.resumeVersionId === latestVersion(next)?.id ? next.profile?.id : active?.inputProfileVersionId ?? active?.draftProfileVersionId;
-        if (profileId) next.profile = await request<Profile>(`/profiles/${encodeURIComponent(profileId)}`, "GET", undefined, undefined, signal);
-        if (active?.recommendationId) {
-          next.recommendation = await request(`/recommendations/${encodeURIComponent(active.recommendationId)}`, "GET", undefined, undefined, signal);
-          next.catalog = await request<Catalog>(`/direction-catalog?catalogSnapshotId=${encodeURIComponent(next.recommendation!.catalogSnapshotId)}`, "GET", undefined, undefined, signal);
-        }
-      } else { next.tasks = []; next.profile = null; next.recommendation = null; next.catalog = null; next.selection = null; next.clarification = null; }
-      if (next.import && ["UPLOADED", "PARSING", "READY"].includes(next.import.status)) {
-        const state = await request<NonNullable<Workspace["import"]>>(`/resume-imports/${encodeURIComponent(next.import.id)}`, "GET", undefined, undefined, signal);
-        next.import = state.status === "READY" ? { ...state, ...(await request<object>(`/resume-imports/${encodeURIComponent(state.id)}/draft`, "GET", undefined, undefined, signal)) } : state;
-      }
+      const next = await request<Workspace>("/workspace", "GET", undefined, undefined, signal);
+      if (!next || !Array.isArray(next.versions) || !Array.isArray(next.tasks)) throw new ApiError("INVALID_RESPONSE", "工作区响应格式不正确。");
+      if (snapshot.deletion) next.deletion = await request(`/deletions/${encodeURIComponent(snapshot.deletion.id)}`, "GET", undefined, undefined, signal);
       return commit(next);
     },
     async saveResume(content: ResumeContent, options) {

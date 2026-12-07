@@ -22,6 +22,14 @@ small { color: #596c61; font-size: 12px; display: block; }
 .main-nav a,.privacy-link { padding: 11px 14px; min-height: 46px; border-radius: 8px; color: #596c61; font-size: 14px; }
 .main-nav a[aria-current=page] { background: #eef3e8; color: #174b3a; font-weight: 600; }
 .privacy-link { margin-top: auto; }
+.sidebar-utilities { margin-top: auto; display: grid; gap: 8px; font-size: 14px; }
+.sidebar-utilities>a { padding: 11px 14px; color: #596c61; min-height: 44px; }
+.sidebar-utilities .btn { justify-content: flex-start; padding-left: 14px; }
+.login-page { width: min(100%,440px); margin: 48px auto; padding: 24px; }
+.login-page>img { margin-bottom: 32px; }
+.model-form { max-width: 640px; margin-top: 32px; padding-top: 24px; border-top: 1px solid #dee5db; }
+.model-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.mobile-privacy { gap: 12px; }
 .app-shell { margin-left: 216px; min-height: 100vh; }
 .topbar { min-height: 64px; display: flex; align-items: center; justify-content: flex-end; padding: 0 40px; gap: 16px; }
 .mode-label { color: #596c61; font-size: 11px; }

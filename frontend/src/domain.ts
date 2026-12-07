@@ -47,12 +47,14 @@ export interface ImportResource { id: string; status: "UPLOADED" | "PARSING" | "
 export interface Deletion { id: string; status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED"; safeMessage: string | null }
 export interface Notice { version: string; purpose: string; provider: string; retention: string }
 export interface Workspace {
+  capabilities?: { resume: boolean; modelConfig: boolean; analysis: boolean; resumeImport: boolean };
   resume: ResumeResource | null; versions: ResumeVersion[]; tasks: AnalysisTask[];
   import: ImportResource | null; profile: Profile | null; clarification: Clarification | null;
   catalog: Catalog | null; recommendation: Recommendation | null; selection: Selection | null; deletion: Deletion | null;
 }
 export interface WriteOptions { key: string; expectedVersion?: number; expectedRowVersion?: number }
 export interface Gateway {
+  reset?(): void;
   mode: "demo" | "api";
   load(signal?: AbortSignal): Promise<Workspace>;
   saveResume(content: ResumeContent, options: WriteOptions): Promise<void>;
