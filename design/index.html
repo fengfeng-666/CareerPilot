@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#174b3a">
+  <title>CareerPilot</title>
+  <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <aside class="sidebar">
+    <a class="brand" href="#home" aria-label="CareerPilot 总览">
+      <img src="assets/logo.svg" width="174" height="45" alt="CareerPilot">
+    </a>
+    <nav aria-label="主要导航" class="main-nav">
+      <a href="#home" data-route="home">总览</a>
+      <a href="#resume" data-route="resume">我的简历</a>
+      <a href="#profile" data-route="profile">能力画像</a>
+      <a href="#directions" data-route="directions">方向探索</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <a class="utility-link" href="#privacy">资料与隐私</a>
+    </div>
+  </aside>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="mobile-brand" href="#home" aria-label="CareerPilot 总览"><img src="assets/logo.svg" alt="CareerPilot" width="156" height="40"></a>
+      <span class="prototype-label">原型 · 不上传资料 · 不调用 AI</span>
+      <a class="mobile-privacy" href="#privacy">资料与隐私</a>
+    </header>
+    <main id="main" tabindex="-1"></main>
+  </div>
+  <nav class="mobile-nav" aria-label="移动端主要导航">
+    <a href="#home" data-route="home">总览</a>
+    <a href="#resume" data-route="resume">简历</a>
+    <a href="#profile" data-route="profile">画像</a>
+    <a href="#directions" data-route="directions">方向</a>
+  </nav>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

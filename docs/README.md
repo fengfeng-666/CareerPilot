@@ -17,6 +17,9 @@
 | [security-privacy.md](security-privacy.md) | 谁能看数据？模型收到什么？删除后如何防止恢复？ |
 | [local-development.md](local-development.md) | 工程初始化、配置、启动与运维说明应如何补齐？ |
 | [decisions.md](decisions.md) | 哪些已确认、哪些只是建议、哪些需要先决策？ |
+| [product-design.md](product-design.md) | 品牌、网页主页、模块、组件、交互和状态如何设计？ |
+| [miniprogram-design.md](miniprogram-design.md) | 后续小程序如何调整导航、表单、证据查看和跨端续接？ |
+| [设计原型交付](../design/README.md) | 如何预览独立 HTML 原型、Logo 和浏览器检查结果？ |
 
 ## 推荐阅读顺序
 
@@ -24,6 +27,7 @@
 - 开始开发：开发计划 → 数据契约 → 架构 → 接口 → 当前切片的验收案例。
 - 接入 AI：AI 工作流 → 安全隐私 → 内部接口 → 超时与恢复测试。
 - 准备演示：测试与验收 → 本地开发与运维 → 已实际执行的结果记录。
+- 评审界面：产品设计规范 → 网页原型 → 小程序适配方案；原型不代表业务已实现。
 
 ## 如何解释文档中的约定
 

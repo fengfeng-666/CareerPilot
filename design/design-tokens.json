@@ -1,0 +1,31 @@
+{
+  "name": "CareerPilot / 最小必要界面",
+  "version": "0.2-minimal-design-proposal",
+  "colors": {
+    "canvas": "#F7F8F4",
+    "surface": "#FFFFFF",
+    "primary": "#174B3A",
+    "text": "#172F27",
+    "muted": "#596C61",
+    "accent": "#D9EEA0",
+    "logoPointer": "#A0C94A",
+    "border": "#DEE5DB",
+    "soft": "#EEF3E8",
+    "warning": "#9A590D",
+    "warningSurface": "#FFF3D8",
+    "danger": "#A33832",
+    "dangerSurface": "#FCEEEB"
+  },
+  "typography": {
+    "sans": "\"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif",
+    "bodySize": 15,
+    "bodyLineHeight": 1.7,
+    "captionSize": 12,
+    "titleDesktopSize": 28,
+    "titleMobileSize": 24
+  },
+  "spacing": [4, 8, 12, 16, 24, 32, 40, 48, 64],
+  "radius": {"control": 8, "dialog": 12, "notice": 8},
+  "layout": {"sidebar": 216, "contentMax": 1080, "mobileBreakpoint": 760, "tabletBreakpoint": 1100},
+  "interaction": {"primaryTargetMin": 44, "reducedMotionRespected": true}
+}
