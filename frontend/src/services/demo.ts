@@ -1,5 +1,5 @@
 import { ApiError, emptyContent, emptyWorkspace, latestTask, latestVersion, newId } from "../domain";
-import type { Answer, Catalog, Claim, Gateway, Preferences, ResumeContent, Source, Workspace, WriteOptions } from "../domain";
+import type { Answer, Catalog, Claim, Gateway, ResumeContent, Source, WriteOptions } from "../domain";
 import { validateResume } from "../validation";
 
 const copy = <T,>(value: T): T => structuredClone(value);

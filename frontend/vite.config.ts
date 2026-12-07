@@ -1,9 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import react from "@vitejs/plugin-react";
+import vue from "@vitejs/plugin-vue";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [vue()],
   server: {
     fs: { allow: [fileURLToPath(new URL("..", import.meta.url))] },
     proxy: { "/api": { target: process.env.CAREERPILOT_API_PROXY_TARGET || "http://127.0.0.1:8080", changeOrigin: false } },

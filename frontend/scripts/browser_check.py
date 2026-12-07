@@ -1,4 +1,4 @@
-"""Check the running React application; requires Python Playwright and Edge."""
+"""Check the running Vue application; requires Python Playwright and Edge."""
 import argparse
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -57,7 +57,9 @@ def run(url):
         page.locator('.main-nav a[href="#resume"]').click()
         page.get_by_label("展示名（必填）", exact=True).fill("修改中的草稿")
         page.locator('.main-nav a[href="#home"]').click()
+        page.get_by_role("heading", name="总览", exact=True).wait_for()
         page.locator('.main-nav a[href="#resume"]').click()
+        page.get_by_role("heading", name="我的简历", exact=True).wait_for()
         assert page.get_by_label("展示名（必填）", exact=True).input_value() == "修改中的草稿"
         page.get_by_role("button", name="开始画像分析", exact=True).click()
         page.get_by_text("有未保存的修改，请先保存。", exact=True).wait_for()
@@ -67,10 +69,13 @@ def run(url):
         assert page.locator(".version-list li").count() == 2
         page.keyboard.press("Escape")
         page.locator('.main-nav a[href="#directions"]').click()
+        page.get_by_role("heading", name="方向探索", exact=True).wait_for()
+        page.get_by_text("结果已过期，不能保存当前选择。", exact=True).wait_for()
         assert "结果已过期" in page.locator("#main").inner_text()
         print("PASS draft survives navigation, unsaved analysis guard, version history and stale results")
 
         page.locator('.privacy-link').click()
+        page.get_by_role("heading", name="资料与隐私", exact=True).wait_for()
         page.get_by_role("button", name="删除资料", exact=True).click()
         assert "无法撤销" in page.locator("dialog").inner_text()
         page.get_by_role("button", name="确认删除", exact=True).click()

@@ -1,90 +1,73 @@
 # CareerPilot 前端
 
-React + TypeScript + Vite 的独立网页前端，按现有最小必要设计和统一 Logo 实现。设计原型保留在 ../design/，本目录是可构建的页面工程。
+Vue 3 单文件组件 + TypeScript + Vite，手写轻量 CSS。`frontend/` 是唯一业务前端；`../design/` 保留品牌素材与历史原型，不参与业务运行。
 
-## 启动
+## 启动与构建
 
-已配置 Node.js 的环境：
+Node.js >= 22.12（项目脚本使用本地 Node.js 24）。在本目录执行：
 
 ```text
-npm ci
+npm ci --include=dev
 npm run dev
+npm run typecheck
+npm test
+npm run build
 ```
 
-从项目根运行 Windows 脚本，可使用本轮已下载到 .tools/node/ 的独立 Node.js，不修改系统安装：
+`typecheck` 使用 `vue-tsc` 同时检查 TypeScript 和 Vue 模板。依赖精确版本由 `package-lock.json` 锁定，不再依赖 React、ReactDOM 或 React 构建插件。
+
+Windows 根目录可直接双击 `start.cmd`，启动真实 API 模式；启动器准备工具、安装锁定依赖并启动前后端。详情见[项目说明](../README.md)。
+
+单独启动演示：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/frontend.ps1 -Action dev
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/frontend.ps1 -Action dev -Mode demo
 ```
 
-本机尚未有运行工具时，先执行：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bootstrap-node.ps1
-```
-
-初始化脚本下载官方 Node.js 24 Windows x64 包并校验官方 SHA256；本轮实际使用 24.23.0。未来运行脚本会解析 24 系列当时最新补丁，不保证同一补丁版本。.tools/ 不提交 Git。
-
-开发服务默认只绑定 127.0.0.1，通常访问 http://127.0.0.1:5173/。若端口被占用，以终端输出为准。
-
-## 数据模式
-
-默认 `VITE_DATA_MODE=demo`：内存适配器，不上传或读取文件，不调用模型，刷新清除资料。页面有简短演示标识，禁止填真实简历。示例目录和规则匹配不代表实时招聘判断、用户隔离、可靠任务或真实数据删除。
-
-`VITE_DATA_MODE=api`：使用同源 `/api/v1`，携带 Cookie 会话、幂等键及版本条件。真实请求失败只展示错误，不回退成演示成功。
+单独启动 API 前端（需另行启动后端）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/frontend.ps1 -Action dev -Mode api
 ```
 
-也可根据 .env.example 创建本地配置；不提交真实密钥。Vite 开发代理指向 `http://127.0.0.1:8080`。后端、身份、上传限制和业务接口尚未实现，本模式只提供适配边界，**未完成真实后端联调**。
+开发代理默认指向 `http://127.0.0.1:8080`，支持 `-ApiPort` 或 `CAREERPILOT_API_PROXY_TARGET`。前端默认地址为 `http://127.0.0.1:5173`。不要在 `VITE_*` 配置中保存密钥。
 
-## 页面与结构
+## 结构与职责
 
-- src/App.tsx：应用壳和七个页面，四个一级导航，无统计、公告、宣传或演示控制区。
-- src/components/ResumeEditor.tsx：结构化多条教育、技能、项目、经历及链接，学历和日期、就近错误、增删。
-- src/components/ResumePreview.tsx：固定结构预览，只展示非空材料。
-- src/components/ResumeWorkspace.tsx：参考用户截图的模块导航、当前模块编辑和实时预览三栏；窄屏切换编辑／预览，唯一保存操作位于顶部，校验失败切回错误模块。
-- src/store.tsx：工作区读取、操作锁、幂等键重用、任务轮询。
-- src/domain.ts：前端类型草案，未替代阶段 A 的完整机器契约。
-- src/services/demo.ts：隔离内存演示适配。
-- src/services/http.ts：业务接口草案适配，不调用内部 AI 接口。
-- src/validation.ts：最小保存要求、长度、邮箱、日期与链接校验。
+- `src/App.vue`：应用壳、可收缩侧栏、移动导航、统一页头与页面装配。
+- `src/pages/`：八个现有业务页面及应用对话框内容，按页面分开，避免堆在入口。
+- `src/composables/useCareerPilot.ts`：草稿、保存基线、版本冲突、业务动作及未保存保护。
+- `src/composables/useRoute.ts`：轻量 Hash 路由，不另引入路由框架。
+- `src/store.ts`：可测试的工作区快照、重复提交锁、幂等重试、轮询与会话隔离。
+- `src/components/`：简历编辑／预览／工作区、原生对话框、登录和模型配置。
+- `src/resumeSections.ts`：单一章节定义，编辑与导航共用。
+- `src/domain.ts`：现有前端业务类型；不替代未来完整的机器契约。
+- `src/auth.ts`、`src/services/`：认证、Demo／HTTP Gateway、模型配置 API；与页面展示分离。
+- `src/validation.ts`：字段校验和安全链接。
+- `src/styles.css`：品牌、字体、间距与控件变量、容器响应式和滚动布局；不叠加新旧主题。
 
-Logo 直接从 ../design/assets/ 引入构建，网页与移动端使用同一个横版文件，不复制或重新绘制字标。
+Logo 直接引用 `../design/assets/`，不复制字标或引入外部字体／UI 组件库。
 
-## 检查
+## 能力边界
 
-```text
-npm run typecheck
-npm test
-npm run build
-npm run preview
-```
+- `demo`：内存合成演示；支持导入样例、澄清、画像核对及方向选择。不是 AI，不上传设备文件，不持久化简历。
+- `api`：Cookie 会话 + CSRF；已接入注册登录、简历保存／版本／删除和模型配置。请求失败不回退成演示成功。
+- 真实文件解析、画像执行器和推荐尚未实现；保存模型配置不会自动调用模型。
+- 当前只管理一份简历工作区，不新增简历列表或后台目录管理。
+- 简历保存生成新版本。写入响应不确定时沿用幂等键；确定已提交但回读失败时先重读，不重复写入。
+- 未保存简历／画像／导入编辑在站内切页时保留；刷新关闭有提醒，退出前确认。模型配置在放弃草稿前确认。草稿不会持久化到浏览器存储。
 
-Windows 根目录脚本支持 `-Action typecheck`、`test`、`build`、`preview`。依赖精确解析版本由 package-lock.json 记录，后续安装使用 npm ci。
+## 浏览器回归
 
-已安装 Python Playwright 和 Edge 时，在开发服务启动后：
+已安装 Python Playwright 和 Edge，并启动演示前端后，在根目录执行：
 
 ```powershell
-python frontend/scripts/browser_check.py
+python frontend/scripts/browser_check.py --url http://127.0.0.1:5173/
+python frontend/scripts/resume_workspace_check.py --url http://127.0.0.1:5173/
+python frontend/scripts/vue_layout_check.py --url http://127.0.0.1:5173/
+python frontend/scripts/ui_experience_check.py --only demo --demo-url http://127.0.0.1:5173/
 ```
 
-浏览器截图生成到 test-results/，不提交这些测试产物。测试不写到用户界面。实际结果见 [验证记录](verification.md)。
+API 交互回归使用 `ui_experience_check.py --only api --api-url <API模式前端地址>`，拦截全部 API 请求，不创建真实账号或调用模型。布局专项包含九种视口、短桌面高度及 CSS zoom 压力测试；CSS zoom 不等于真实浏览器缩放／手机实测。
 
-三栏编辑器单独检查：`python frontend/scripts/resume_workspace_check.py --url <演示模式页面地址>`。测试模块切换、草稿保留、新增聚焦、重复校验失败及六种宽度。没有复制 Magic Resume 的代码、素材或字体；不新增主题、模板、富文本、AI 润色、自动保存或导出。
-
-## 真实后端接入前的约定
-
-以下响应仍需与后端确认，不能当成已冻结契约：
-
-- 列表响应暂按 `{data:{items:[]}}` 解包；排序、分页及当前任务选择需明确。
-- 简历详情暂期望提供完整 `versions[]` 与 currentVersionId；实际采用摘要时要逐版本读取。
-- 画像暂期望提供 `currentConfirmedProfileVersionId`、`profileHeadRowVersion` 和 isStale。
-- 导入响应暂期望 id、status、rowVersion；READY 草稿包含 content、sources。
-- 当前页面只管理一份简历工作区；没有新增简历管理列表或目录后台。
-- 来源映射、合法修订 DTO、删除进度及用户身份须在真实接口上验证。
-- 全页刷新后未确认导入、独立画像草稿及历史选择的发现入口尚需后端返回聚合引用或资源路由支持；目前不能宣称 API 模式已具备完整恢复。
-- 写入成功但回读失败时只提示重新读取，不再提交写入；写入结果未知时保留原请求目标和幂等键。
-
-后续切片应先冻结这些数据契约再联调。真实文件校验、版本一致性、幂等、跨用户隔离及物理删除由后端裁决，不以浏览器演示代替验收。
+截图写入 `test-results/`，不提交测试产物。实际执行结果和未验证项见[验证记录](verification.md)。浏览器演示不能代替数据库、跨用户权限、真实模型或完整 MVP 验收。

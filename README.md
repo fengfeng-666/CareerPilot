@@ -4,11 +4,11 @@
 
 CareerPilot 面向计算机类在校生与应届生，从用户导入或制作的简历出发，通过证据整理、必要澄清和用户确认形成能力画像，再提供可解释的职业方向探索建议，由用户主动选择感兴趣的方向。
 
-> 当前状态：已有 React + TypeScript + Vite 前端与 Java 21 + Spring Boot 业务后端，支持注册登录、简历持久化及版本、模型配置管理，保留独立设计原型。一键启动使用真实 API；单独启动前端仍默认使用内存演示。尚未实现简历文件解析、Python AI 服务、真实模型调用、画像分析和方向推荐，全部 MVP 尚未验收。项目名使用 CareerPilot，最终毕设题目未确定；首版网页端，后续小程序。
+> 当前状态：前端已迁移为 Vue 3 + TypeScript + Vite，业务后端为 Java 21 + Spring Boot，支持注册登录、简历持久化及版本、模型配置管理。保留独立设计原型作为历史参考。一键启动使用真实 API；单独启动前端仍默认使用内存演示。尚未实现简历文件解析、Python AI 服务、真实模型调用、画像分析和方向推荐，全部 MVP 尚未验收。项目名使用 CareerPilot，最终毕设题目未确定；首版网页端，后续小程序。
 
 ## 一键启动项目
 
-Windows 10／11（PowerShell 5.1 或更高版本）下，双击项目根目录的 `start.cmd`，或在项目根目录执行：
+Windows 10／11（使用系统自带的 Windows PowerShell 5.1）下，双击项目根目录的 `start.cmd`，或在项目根目录执行：
 
 ```powershell
 .\start.cmd
@@ -20,7 +20,7 @@ Windows 10／11（PowerShell 5.1 或更高版本）下，双击项目根目录�
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1
 ```
 
-脚本会自动准备项目内的 Node.js 24、JDK 21、Maven 和前端依赖，依次启动后端、等待健康检查、启动 API 模式前端，并检查代理连通性后打开浏览器。首次运行需要联网下载工具和依赖，不需要管理员权限，不修改系统工具安装；后续复用 `.tools/` 缓存和前端依赖，`package-lock.json` 变化时重新执行 `npm ci`。首次使用此启动器也会执行一次 `npm ci`。
+脚本会自动准备项目内的 Node.js 24、JDK 21、Maven 和前端开发依赖，依次启动后端、等待健康检查、启动 API 模式前端，并检查代理连通性后打开浏览器。首次运行需要联网下载工具和依赖，不需要管理员权限，不修改系统工具安装；后续复用 `.tools/` 缓存和前端依赖，`package-lock.json` 变化时重新执行 `npm ci --include=dev`。首次使用此启动器也会执行一次依赖安装。
 
 - 前端：http://127.0.0.1:5173/。
 - 后端健康检查：http://127.0.0.1:8080/api/v1/health。
@@ -65,13 +65,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1 -SkipInsta
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/frontend.ps1 -Action dev -Mode demo
 ```
 
-通常访问 http://127.0.0.1:5173/。已装 Node.js 的环境也可在 `frontend/` 内执行 `npm ci`、`npm run dev`。[前端说明](frontend/README.md)包含构建和测试方法；部分旧状态描述尚未同步，以本页和[后端说明](backend/README.md)为准。演示模式不上传文件、不调用模型，刷新清除资料；本地 API 也尚非生产安全验收环境，请使用合成数据，不要填真实简历。
+通常访问 http://127.0.0.1:5173/。已装 Node.js 的环境也可在 `frontend/` 内执行 `npm ci --include=dev`、`npm run dev`。[前端说明](frontend/README.md)包含工程结构、构建和测试方法。演示模式不上传文件、不调用模型，刷新清除资料；本地 API 也尚非生产安全验收环境，请使用合成数据，不要填真实简历。
 
 ## 查看设计
 
 用浏览器打开 [网页原型](design/index.html)，无需业务服务。当前界面按“最小必要”原则保留简历导入／制作、画像与证据、方向选择、任务及隐私状态，移除了宣传、装饰、帮助、品牌展示与评审控件。所有数据为合成演示，不上传文件、不调用模型、不持久化输入。
 
-设计说明见[设计交付索引](design/README.md)、[产品设计规范](docs/product-design.md)和[小程序适配方案](docs/miniprogram-design.md)。design/ 是框架无关的原型；frontend/ 使用 React 工程实现，小程序尚未开发。
+设计说明见[设计交付索引](design/README.md)、[产品设计规范](docs/product-design.md)和[小程序适配方案](docs/miniprogram-design.md)。design/ 是框架无关的历史原型；frontend/ 是唯一业务前端，使用 Vue 3 实现，小程序尚未开发。
 
 ## 首版要解决的问题
 
@@ -119,7 +119,7 @@ Agent 能力重点是受约束的工具调用、信息不足时进入澄清分�
 
 | 部分 | 建议职责与方案 |
 |---|---|
-| 前端 | React + TypeScript + Vite、轻量 CSS；结构化页面与演示／API 适配边界 |
+| 前端 | Vue 3 + TypeScript + Vite、轻量 CSS；结构化页面与演示／API 适配边界 |
 | Java 业务后端 | Java 21 + Spring Boot + JDBC；已实现用户、访问控制、简历版本、模型配置，任务／画像／推荐待开发 |
 | Python AI 服务 | 证据分析、澄清分支、受控工具与结构化输出；框架及模型待定 |
 | 数据库 | 本地默认持久化 H2，已提供 MySQL 配置；MySQL 及完整业务存储尚待验收 |

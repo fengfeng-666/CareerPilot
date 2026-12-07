@@ -111,7 +111,7 @@ Redis 如用于限流／缓存，应有失败策略和缓存失效逻辑；用�
 
 ## 8. 建议工程结构
 
-以下目录尚未创建，也不是已存在的服务：
+现有工程包括 `frontend/`（Vue 3）、`backend/`（Java 业务后端）、`scripts/`（Windows 启动工具）和 `design/`（历史原型及品牌素材）。下面的 `contracts/`、`ai-service/` 与 `deploy/` 仍是建议，未实现：
 
 ```text
 CareerPilot/
@@ -119,8 +119,10 @@ CareerPilot/
 ├─ docs/            # 需求基线、开发设计与验收文档
 │  └─ MVP需求与验收清单.md
 ├─ contracts/       # 阶段 A：JSON Schema、OpenAPI 与合成样例
-├─ frontend/        # 阶段 B：前端工程
-├─ backend/         # 阶段 B：Java 业务后端
+├─ frontend/        # 已实现：Vue 3 前端与 Demo／API 适配
+├─ backend/         # 已实现：登录、简历版本、模型配置
+├─ scripts/         # 已实现：工具准备和前后端启动
+├─ design/          # 历史原型与共用品牌素材
 ├─ ai-service/      # 阶段 C：Python 工作流与模型适配器
 └─ deploy/          # 选型后：本地编排、迁移与部署说明
 ```

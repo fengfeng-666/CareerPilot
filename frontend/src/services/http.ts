@@ -1,9 +1,8 @@
 import { ApiError, emptyWorkspace, latestTask, latestVersion } from "../domain";
-import type { Catalog, Claim, Gateway, Preferences, Profile, ResumeContent, ResumeResource, ResumeVersion, Workspace, WriteOptions } from "../domain";
+import type { Claim, Gateway, Preferences, Profile, ResumeContent, Workspace, WriteOptions } from "../domain";
 import { clearCsrf, getCsrfToken, getIdentityEpoch, sessionExpired } from "../auth";
 
 type Envelope<T> = { data: T; requestId?: string; error?: { code: string; message: string; retryable?: boolean } };
-type Page<T> = { items: T[] };
 export function createHttpGateway(base = "/api/v1", fetcher: typeof fetch = fetch, csrf: () => Promise<string> = getCsrfToken): Gateway {
   if (!base.startsWith("/") || base.startsWith("//")) throw new Error("API base must be a same-origin path.");
   let snapshot = emptyWorkspace();

@@ -50,7 +50,7 @@ Java、Python、Node.js、数据库和消息客户端的精确版本由选型后
 
 采用 MQ／Redis 时，将它们插入依赖启动和健康检查，但不把存在连接误认为业务可靠性已验收。B 阶段不应要求模型供应商可用才能保存简历。
 
-前端本地启动使用 `scripts/frontend.ps1 -Action dev`，默认 127.0.0.1:5173；Ctrl+C 停止。构建、测试和数据模式见前端说明。业务服务启动与健康地址仍待工程落地。
+前端本地启动使用 `scripts/frontend.ps1 -Action dev`，默认 127.0.0.1:5173；Ctrl+C 停止。后端使用 `scripts/backend.ps1 -Action run`，健康地址为 `http://127.0.0.1:8080/api/v1/health`；也可通过根目录 `start.cmd` 一键启动 API 模式前后端。当前工程使用 Vue 3 与 Java 21 + Spring Boot，构建、测试和数据模式以[前端说明](../frontend/README.md)、[后端说明](../backend/README.md)为准。
 
 ## 4. 迁移、测试数据与演示环境
 
@@ -61,7 +61,7 @@ Java、Python、Node.js、数据库和消息客户端的精确版本由选型后
 - 演示账号和数据由开发者授权创建，不上传他人的真实简历。
 - 测试清理仅针对已验证的隔离资源，不删除用户工作区或宽泛目录。
 
-正式业务测试方法见[测试与验收](testing-acceptance.md)。当前仅前端类型、构建和演示页面检查通过，见[前端验证记录](../frontend/verification.md)，不代表全部 MVP 验收。
+正式业务测试方法见[测试与验收](testing-acceptance.md)。当前切片的实际检查见[前端验证记录](../frontend/verification.md)及[后端说明](../backend/README.md)，不代表完整 MVP、真实模型或生产环境验收。
 
 ## 5. 故障排查与恢复
 

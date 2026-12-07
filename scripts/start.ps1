@@ -24,7 +24,8 @@ $lockStamp = Join-Path $frontendRoot "node_modules\.careerpilot-lock.sha256"
 $backendUrl = "http://127.0.0.1:$BackendPort"
 $frontendUrl = "http://127.0.0.1:$FrontendPort"
 $services = New-Object System.Collections.ArrayList
-$exitCode = 0
+$processJob = $null
+$exitCode = 1
 $savedEnvironment = @{}
 foreach ($name in @("PATH", "PORT", "BIND_ADDRESS", "VITE_API_BASE")) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
@@ -54,17 +55,27 @@ function Assert-Dependencies {
     }
 }
 
-function Start-ServiceProcess([string]$Name, [string]$Script, [string[]]$ScriptArguments) {
+function Start-ServiceProcess([string]$Name, [string[]]$ScriptArguments) {
     $stdout = Join-Path $logRoot "$Name.stdout.log"
     $stderr = Join-Path $logRoot "$Name.stderr.log"
-    $scriptPath = Join-Path $PSScriptRoot $Script
-    $arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$scriptPath`"") + $ScriptArguments
-    $process = Start-Process -FilePath $powershell -ArgumentList $arguments -WorkingDirectory $projectRoot `
-        -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-    # Retain the process handle so ExitCode remains available after a quick exit on PS 5.1.
-    $null = $process.Handle
-    [void]$services.Add([pscustomobject]@{ Name = $Name; Process = $process })
-    return $process
+    $scriptPath = Join-Path $PSScriptRoot "run-service.ps1"
+    $gateName = "Local\CareerPilot-" + [Guid]::NewGuid().ToString("N")
+    $gate = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::ManualReset, $gateName)
+    try {
+        $arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$scriptPath`"", "-Service", $Name, "-GateName", $gateName) + $ScriptArguments
+        $process = Start-Process -FilePath $powershell -ArgumentList $arguments -WorkingDirectory $projectRoot `
+            -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+        $service = [pscustomobject]@{ Name = $Name; Process = $process; Assigned = $false; Gate = $gate }
+        [void]$services.Add($service)
+        $processJob.Add($process.Handle)
+        $service.Assigned = $true
+        [void]$gate.Set()
+        return $process
+    } catch {
+        # If process creation failed, there is no service entry to retain this handle.
+        if (-not $process) { $gate.Dispose() }
+        throw
+    }
 }
 
 function Assert-ServicesRunning {
@@ -109,6 +120,7 @@ try {
     if ($Check) {
         Assert-Dependencies
         Write-Host "Check passed: local tools, frontend dependencies and both ports are available. No services were started."
+        $exitCode = 0
     } else {
         if (-not $SkipInstall) {
             if (-not (Test-Path -LiteralPath $node) -or -not (Test-Path -LiteralPath $npm)) {
@@ -124,8 +136,9 @@ try {
             $installedHash = if (Test-Path -LiteralPath $lockStamp) { (Get-Content -LiteralPath $lockStamp -Raw).Trim() } else { "" }
             if (-not (Test-Path -LiteralPath $vite) -or $installedHash -ne $lockHash) {
                 Write-Host "Installing locked frontend dependencies (npm ci)..."
-                & $npm --prefix $frontendRoot ci
+                & $npm --prefix $frontendRoot ci --include=dev
                 if ($LASTEXITCODE -ne 0) { throw "npm ci failed (exit $LASTEXITCODE)." }
+                Assert-Dependencies
                 Set-Content -LiteralPath $lockStamp -Value $lockHash -Encoding ASCII
             }
         }
@@ -134,6 +147,10 @@ try {
         Assert-FreePort $BackendPort
         Assert-FreePort $FrontendPort
 
+        if (-not ("CareerPilot.LauncherProcessJob" -as [type])) {
+            Add-Type -Path (Join-Path $PSScriptRoot "LauncherProcessJob.cs")
+        }
+        $processJob = New-Object CareerPilot.LauncherProcessJob
         $runId = (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
         $logRoot = Join-Path $projectRoot ".tools\logs\start\$runId"
         New-Item -ItemType Directory -Path $logRoot -Force | Out-Null
@@ -142,15 +159,16 @@ try {
         $env:PORT = [string]$BackendPort
         $env:BIND_ADDRESS = "127.0.0.1"
         $env:VITE_API_BASE = "/api/v1"
-        $backendProcess = Start-ServiceProcess "backend" "backend.ps1" @("-Action", "run")
+        $null = Start-ServiceProcess "backend" @()
         Wait-Service "backend" "$backendUrl/api/v1/health" -Health
         $frontendArguments = @(
-            "-Action", "dev", "-Mode", "api", "-Port", [string]$FrontendPort, "-ApiPort", [string]$BackendPort
+            "-Port", [string]$FrontendPort, "-ApiPort", [string]$BackendPort
         )
         if ($AllowConcurrentFrontend) { $frontendArguments += "-BypassLock" }
-        $frontendProcess = Start-ServiceProcess "frontend" "frontend.ps1" $frontendArguments
+        $null = Start-ServiceProcess "frontend" $frontendArguments
         Wait-Service "frontend" "$frontendUrl/"
         Wait-Service "frontend API proxy" "$frontendUrl/api/v1/health" -Health
+        $exitCode = 0
 
         Write-Host "CareerPilot is ready (API mode)."
         Write-Host "Frontend: $frontendUrl/"
@@ -172,16 +190,39 @@ try {
     $exitCode = 1
     Write-Host "Startup failed: $($_.Exception.Message)" -ForegroundColor Red
 } finally {
-    # Kill only owned process trees (PowerShell -> Maven/Java or npm/Vite).
-    for ($index = $services.Count - 1; $index -ge 0; $index--) {
-        $service = $services[$index]
-        if (-not $service.Process.HasExited) {
-            Write-Host "Stopping $($service.Name)..."
-            & "$env:SystemRoot\System32\taskkill.exe" /PID $service.Process.Id /T /F 2>&1 | Out-Null
+    try {
+        if ($processJob) {
+            try {
+                Write-Host "Stopping this launcher's service job..."
+                $processJob.Stop()
+            } catch {
+                $exitCode = 1
+                Write-Warning "Could not terminate service job: $($_.Exception.Message)"
+            } finally {
+                # KILL_ON_JOB_CLOSE also cleans up orphan descendants and abrupt parent exits.
+                $processJob.Dispose()
+            }
         }
-    }
-    foreach ($name in $savedEnvironment.Keys) {
-        [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], "Process")
+        foreach ($service in $services) {
+            try {
+                if (-not $service.Assigned -and -not $service.Process.HasExited) {
+                    # An unassigned wrapper is still waiting at its gate and has no children.
+                    $service.Process.Kill()
+                }
+                if (-not $service.Process.WaitForExit(5000)) { throw "$($service.Name) did not stop." }
+            } catch {
+                $exitCode = 1
+                Write-Warning "Service cleanup failed: $($_.Exception.Message)"
+            } finally {
+                $service.Gate.Dispose()
+                $service.Process.Dispose()
+            }
+        }
+    } finally {
+        foreach ($name in $savedEnvironment.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], "Process")
+        }
+        # A cancelled -File invocation skips code after finally; keep its exit status explicit.
+        exit $exitCode
     }
 }
-exit $exitCode
