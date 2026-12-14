@@ -234,6 +234,7 @@ describe("Vue business migration safeguards", () => {
     await context.confirmImport();
     const [input, options] = vi.mocked(service.confirmImport).mock.calls[0];
     expect(() => structuredClone(input)).not.toThrow();
+    expect(options.expectedVersion).toBe(1);
     expect(options.expectedRowVersion).toBe(2);
     expect(context.importDirty.value).toBe(false);
     expect(context.dirty.value).toBe(false);
@@ -327,5 +328,175 @@ describe("Vue business migration safeguards", () => {
     browser.confirm.mockReturnValue(true);
     context.closeModal();
     expect(context.modal.value).toBeNull();
+  });
+});
+
+describe("text PDF import safeguards", () => {
+  const select = (context: CareerPilot, file: File | null) =>
+    context.selectFile({ target: { files: file ? [file] : [] } } as unknown as Event);
+
+  it.each([
+    ["missing", () => null, "请选择 PDF 文件"],
+    ["wrong extension", () => new File(["text"], "resume.txt", { type: "application/pdf" }), "请选择 PDF 文件"],
+    ["wrong MIME", () => new File(["text"], "resume.pdf", { type: "text/plain" }), "请选择 PDF 文件"],
+    ["empty", () => new File([], "resume.pdf", { type: "application/pdf" }), "PDF 文件为空"],
+    ["over 2 MiB", () => new File([new Uint8Array(2 * 1024 * 1024 + 1)], "resume.pdf", { type: "application/pdf" }), "2,097,152 字节"],
+  ])("rejects %s files before sending a request and preserves dirty drafts", async (_name, makeFile, message) => {
+    const { state, service } = savedGateway();
+    service.mode = "api";
+    service.startImport = vi.fn(async () => {});
+    state.import = { id: "import-1", status: "READY", rowVersion: 2, content: content("原导入"), sources: [], safeMessage: null };
+    const { context } = await mount(service, "import");
+    context.updateDraft(content("未保存的手填"));
+    context.updateImport(content("未确认的导入编辑"));
+    const file = makeFile();
+    select(context, file);
+    await context.startImport();
+    expect(service.startImport).not.toHaveBeenCalled();
+    expect(context.failed.value).toBe(true);
+    expect(context.message.value).toContain(message);
+    expect(context.file.value).toBe(file);
+    expect(context.dirty.value).toBe(true);
+    expect(context.importDirty.value).toBe(true);
+    expect(context.draft.value.basic.displayName).toBe("未保存的手填");
+    expect(context.importDraft.value?.basic.displayName).toBe("未确认的导入编辑");
+    expect(context.workspace.value.import?.id).toBe("import-1");
+  });
+
+  it.each([
+    ["exactly 2 MiB", () => new File([new Uint8Array(2 * 1024 * 1024)], "resume.pdf", { type: "application/pdf" })],
+    ["uppercase extension without MIME", () => new File(["text"], "resume.PDF")],
+  ])("accepts %s and adopts the import from the post-upload workspace read", async (_name, makeFile) => {
+    const { state, service } = savedGateway();
+    service.mode = "api";
+    service.startImport = vi.fn(async () => {
+      state.import = { id: "import-1", status: "READY", rowVersion: 3, content: content("服务器提取草稿"), sources: [],
+        safeMessage: "部分扫描页未提取，请补充。", fieldSources: { "/basic/displayName": [] } };
+    });
+    const { context } = await mount(service, "import");
+    const reads = vi.mocked(service.load).mock.calls.length;
+    const file = makeFile();
+    select(context, file);
+    await context.startImport();
+    expect(service.startImport).toHaveBeenCalledWith(file, expect.objectContaining({ key: expect.any(String) }));
+    expect(service.load).toHaveBeenCalledTimes(reads + 1);
+    expect(context.workspace.value.import?.safeMessage).toBe("部分扫描页未提取，请补充。");
+    expect(context.importDraft.value?.basic.displayName).toBe("服务器提取草稿");
+    expect(context.file.value).toBeNull();
+  });
+
+  it("keeps the selected file and idempotency key for an unchanged ambiguous upload retry", async () => {
+    const { service } = savedGateway();
+    service.mode = "api";
+    service.startImport = vi.fn()
+      .mockRejectedValueOnce(new ApiError("NETWORK_ERROR", "响应丢失", true))
+      .mockResolvedValueOnce(undefined);
+    const { context } = await mount(service, "import");
+    const file = new File(["text"], "resume.pdf", { type: "application/pdf" });
+    select(context, file);
+    await context.startImport();
+    expect(context.file.value).toBe(file);
+    expect(context.failed.value).toBe(true);
+    await context.startImport();
+    const first = vi.mocked(service.startImport).mock.calls[0], retry = vi.mocked(service.startImport).mock.calls[1];
+    expect(retry[0]).toBe(first[0]);
+    expect(retry[1].key).toBe(first[1].key);
+    expect(context.file.value).toBeNull();
+  });
+
+  it("preserves dirty import content and its original row version across a conflicting refresh", async () => {
+    const { state, service } = savedGateway();
+    state.import = { id: "import-1", status: "READY", rowVersion: 2, content: content("原提取"), sources: [], safeMessage: null };
+    service.confirmImport = vi.fn(async () => { throw new ApiError("VERSION_CONFLICT", "导入草稿已变化"); });
+    const { context, app } = await mount(service, "import");
+    context.updateImport(reactive(content("用户核对编辑")));
+    state.import = { ...state.import, rowVersion: 3, content: content("服务端新提取") };
+    await app.refresh();
+    await nextTick();
+    expect(context.importDraft.value?.basic.displayName).toBe("用户核对编辑");
+    await context.confirmImport();
+    expect(service.confirmImport).toHaveBeenCalledWith(content("用户核对编辑"),
+      expect.objectContaining({ expectedVersion: 1, expectedRowVersion: 2 }));
+    expect(context.importDirty.value).toBe(true);
+    expect(context.importDraft.value?.basic.displayName).toBe("用户核对编辑");
+    expect(context.conflict.value).toBe(true);
+  });
+
+  it("blocks confirmation of a different import without discarding dirty edits", async () => {
+    const { state, service } = savedGateway();
+    state.import = { id: "import-1", status: "READY", rowVersion: 2, content: content("原提取"), sources: [], safeMessage: null };
+    service.confirmImport = vi.fn(async () => {});
+    const { context, app } = await mount(service, "import");
+    context.updateImport(content("用户核对编辑"));
+    state.import = { ...state.import, id: "import-2" };
+    await app.refresh();
+    await nextTick();
+    await context.confirmImport();
+    expect(service.confirmImport).not.toHaveBeenCalled();
+    expect(context.importDirty.value).toBe(true);
+    expect(context.importDraft.value?.basic.displayName).toBe("用户核对编辑");
+    expect(context.message.value).toContain("当前编辑已保留");
+  });
+
+  it.each(["UPLOADED", "PARSING", "FAILED", "CONFIRMED"] as const)("does not confirm a draft in %s state", async status => {
+    const { state, service } = savedGateway();
+    state.import = { id: "import-1", status: "READY", rowVersion: 2, content: content("原提取"), sources: [], safeMessage: null };
+    service.confirmImport = vi.fn(async () => {});
+    const { context, app } = await mount(service, "import");
+    context.updateImport(content("保留编辑"));
+    state.import = { ...state.import, status, content: null };
+    await app.refresh();
+    await nextTick();
+    await context.confirmImport();
+    expect(service.confirmImport).not.toHaveBeenCalled();
+    expect(context.importDirty.value).toBe(true);
+    expect(context.importDraft.value?.basic.displayName).toBe("保留编辑");
+    expect(context.message.value).toContain("当前不可确认");
+  });
+
+  it("confirms a first resume without inventing an expected resume version", async () => {
+    const state = emptyWorkspace();
+    state.import = { id: "import-1", status: "READY", rowVersion: 2, content: content("首次导入"), sources: [], safeMessage: null };
+    const service = createDemoGateway();
+    service.mode = "api";
+    service.load = vi.fn(async () => structuredClone(state));
+    service.confirmImport = vi.fn(async () => {});
+    const { context } = await mount(service, "import");
+    await context.confirmImport();
+    const options = vi.mocked(service.confirmImport).mock.calls[0][1];
+    expect(options.expectedVersion).toBeUndefined();
+    expect(options.expectedRowVersion).toBe(2);
+  });
+
+  it("clears local import edits after deleting data when no resume has been saved", async () => {
+    let state = emptyWorkspace();
+    state.import = { id: "import-1", status: "READY", rowVersion: 2, content: content("待删除导入"), sources: [], safeMessage: null };
+    const service = createDemoGateway();
+    service.mode = "api";
+    service.load = vi.fn(async () => structuredClone(state));
+    service.deleteData = vi.fn(async () => { state = emptyWorkspace(); });
+    const { context } = await mount(service, "privacy");
+    context.updateImport(content("未确认的修改"));
+    select(context, new File(["text"], "resume.pdf", { type: "application/pdf" }));
+    context.showModal({ type: "delete" });
+    await context.deleteData();
+    expect(service.deleteData).toHaveBeenCalledOnce();
+    expect(context.workspace.value.import).toBeNull();
+    expect(context.importDirty.value).toBe(false);
+    expect(context.importDraft.value).toBeNull();
+    expect(context.file.value).toBeNull();
+  });
+
+  it("continues to use only the synthetic sample in demo mode", async () => {
+    const service = createDemoGateway();
+    const startImport = vi.spyOn(service, "startImport");
+    const { context } = await mount(service, "import");
+    // Device files are never passed to the demo adapter, even if selected programmatically.
+    select(context, new File([], "device.pdf", { type: "application/pdf" }));
+    await context.startImport();
+    expect(startImport).toHaveBeenCalledWith(null, expect.objectContaining({ key: expect.any(String) }));
+    expect(context.workspace.value.import?.status).toBe("UPLOADED");
+    expect(context.file.value).toBeNull();
+    await service.deleteData({ key: "cleanup-import" });
   });
 });

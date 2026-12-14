@@ -110,6 +110,8 @@ PDF 页码从 1 开始；如实现 offset，必须明确基于保存的规范化
 
 ## 4. 导入草稿
 
+2026-12-07 首个文本型 PDF 实现暂存私有数据库二进制，不使用独立 fileId 表；解析完成即清除二进制，确认后清除草稿，未确认草稿保留 24 小时。实际响应为 ImportResource，`fieldSources` 使用稳定条目 ID 的应用字段定位符，不是标准 JSON Pointer 的数组下标。完整实现契约见 [PDF 导入说明](../backend/pdf-import.md)，下表其余字段是扩展设计参考。
+
 ResumeImport 与最终简历版本分开保存：
 
 | 字段 | 说明 |

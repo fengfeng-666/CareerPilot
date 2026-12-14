@@ -43,7 +43,7 @@ export interface Catalog { id: string; entries: Direction[] }
 export interface Candidate { directionId: string; supportingReasons: { text: string; claimIds: string[] }[]; gaps: string[]; unknowns: string[] }
 export interface Recommendation { id: string; profileVersionId: string; catalogSnapshotId: string; candidates: Candidate[]; emptyReason: string | null; disclaimer: string; isStale: boolean }
 export interface Selection { id: string; profileVersionId: string; catalogSnapshotId: string; recommendationId: string; decision: "SELECTED" | "DECLINED" | "DEFERRED"; selectedDirectionIds: string[] }
-export interface ImportResource { id: string; status: "UPLOADED" | "PARSING" | "READY" | "FAILED" | "CONFIRMED"; rowVersion: number; content: ResumeContent | null; sources: Source[]; safeMessage: string | null }
+export interface ImportResource { id: string; status: "UPLOADED" | "PARSING" | "READY" | "FAILED" | "CONFIRMED"; rowVersion: number; content: ResumeContent | null; sources: Source[]; safeMessage: string | null; fieldSources?: Record<string, string[]> }
 export interface Deletion { id: string; status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED"; safeMessage: string | null }
 export interface Notice { version: string; purpose: string; provider: string; retention: string }
 export interface Workspace {

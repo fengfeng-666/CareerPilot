@@ -115,19 +115,20 @@ expectedVersion 指保存前的简历当前版本；expectedRowVersion 指任务
 
 ## 5. 文件导入
 
+2026-12-07 文本型 PDF 切片已落地。实际接口与支持范围以 [PDF 导入说明](../backend/pdf-import.md) 和源码为准；无 OCR、LLM、原文件下载或独立 `/draft` 接口。
+
 | 方法与路径 | 请求／响应要点 |
 |---|---|
-| `POST /resume-imports` | multipart file；可选合法 resumeId；校验后 202，返回 importId、UPLOADED |
+| `POST /resume-imports` | multipart file；可选合法 resumeId；校验后 202，返回完整 ImportResource（id、status、rowVersion 等） |
 | `GET /resume-imports/{importId}` | 归属用户查看 PARSING / READY / FAILED 等状态及安全失败说明 |
-| `GET /resume-imports/{importId}/draft` | 仅 READY / CONFIRMED 可取待核对内容、片段和映射 |
-| `POST /resume-imports/{importId}/confirm` | 修正后的 content、合法来源映射、expectedRowVersion；追加现有简历时带 expectedVersion |
-| `DELETE /resume-imports/{importId}` | 清理未确认草稿和文件；已确认资料通过所属简历删除流程处理 |
+| `POST /resume-imports/{importId}/confirm` | 修正后的 content、expectedRowVersion；追加现有简历时带 expectedVersion，来源由服务端生成 |
+| `DELETE /resume-imports/{importId}` | 清理导入草稿和文件；已确认简历版本仍通过所属简历删除流程处理 |
 
-确认成功返回同一 ResumeVersion 的引用，并将导入设为 CONFIRMED。多次确认不能生成多个版本。上传、解析和用户核对为不同步骤；不支持 OCR 时返回 TEXT_NOT_EXTRACTABLE 并建议手工填写。
+确认成功返回同一 ResumeVersion，并将导入设为 CONFIRMED，清除导入正文，保留版本内必要来源。多次确认不能生成多个版本。上传、解析和用户核对为不同步骤；无足够文本时导入转为 FAILED，并在 safeMessage 中明确说明不支持 OCR、建议手工填写。
 
 服务重启后扫描未完成导入：UPLOADED 重新领取；PARSING 超时或执行丢失转 FAILED 并允许重传。解析返回以 parseExecutionId 和行版本裁决，检查删除标记，不能让过期解析恢复已失败／已删除草稿。
 
-需要查看原文件时，通过有归属校验的流式接口或短时受控访问返回，具体策略待 D09；不返回服务器物理路径或永久公开 URL。
+第一版只展示原文片段，不提供原文件下载。未来如增加文件访问，须归属校验，不返回服务器物理路径或永久公开 URL。
 
 ## 6. 分析任务与澄清
 

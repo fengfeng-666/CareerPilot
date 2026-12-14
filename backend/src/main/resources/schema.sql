@@ -22,6 +22,15 @@ CREATE TABLE IF NOT EXISTS cp_deletion (
   id VARCHAR(36) PRIMARY KEY, owner_id VARCHAR(36) NOT NULL, resume_id VARCHAR(36) NOT NULL,
   status VARCHAR(24) NOT NULL, created_at VARCHAR(40) NOT NULL
 );
+CREATE TABLE IF NOT EXISTS cp_resume_import (
+  id VARCHAR(36) PRIMARY KEY, owner_id VARCHAR(36) NOT NULL, resume_id VARCHAR(36),
+  status VARCHAR(24) NOT NULL, row_version BIGINT NOT NULL, deleted BOOLEAN NOT NULL,
+  file_bytes BINARY LARGE OBJECT, content_json TEXT, sources_json TEXT, field_sources_json TEXT,
+  safe_message VARCHAR(500), execution_id VARCHAR(36), deadline VARCHAR(40),
+  confirmed_version_id VARCHAR(36), created_at VARCHAR(40) NOT NULL, expires_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_import_owner ON cp_resume_import(owner_id,created_at);
+CREATE INDEX IF NOT EXISTS idx_import_status ON cp_resume_import(status,deleted);
 CREATE TABLE IF NOT EXISTS cp_model_config (
   id VARCHAR(36) PRIMARY KEY, owner_id VARCHAR(36) NOT NULL, name VARCHAR(80) NOT NULL,
   provider VARCHAR(40) NOT NULL, base_url VARCHAR(500) NOT NULL, model_name VARCHAR(100) NOT NULL,

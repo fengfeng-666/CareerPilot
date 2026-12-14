@@ -10,8 +10,14 @@ import tools.jackson.databind.JsonNode;
 @RequestMapping("/api/v1")
 public class ResumeController {
     private final ResumeService service;
-    ResumeController(ResumeService service) { this.service=service; }
-    @GetMapping("/workspace") Object workspace(Authentication auth) { return ApiResponses.ok(service.workspace(AuthController.owner(auth))); }
+    private final ResumeImportService imports;
+    ResumeController(ResumeService service,ResumeImportService imports) { this.service=service; this.imports=imports; }
+    @GetMapping("/workspace") Object workspace(Authentication auth) {
+        String owner=AuthController.owner(auth);
+        var workspace=service.workspace(owner);
+        workspace.put("import",imports.current(owner));
+        return ApiResponses.ok(workspace);
+    }
     @GetMapping("/resumes") Object list(Authentication auth) { return ApiResponses.ok(Map.of("items",service.list(AuthController.owner(auth)))); }
     @GetMapping("/resumes/{id}") Object detail(Authentication auth,@PathVariable String id) { return ApiResponses.ok(service.detail(AuthController.owner(auth),id)); }
     @GetMapping("/resumes/{id}/versions/{version}") Object version(Authentication auth,@PathVariable String id,@PathVariable String version) { return ApiResponses.ok(service.version(AuthController.owner(auth),id,version)); }
@@ -23,7 +29,7 @@ public class ResumeController {
         if(resumeId!=null) service.detail(AuthController.owner(auth),resumeId);
         return ApiResponses.ok(Map.of("items",List.of()));
     }
-    @PostMapping({"/analysis-tasks","/resume-imports"}) Object unavailable() {
+    @PostMapping("/analysis-tasks") Object unavailable() {
         throw new ApiException(501,"CAPABILITY_NOT_IMPLEMENTED","本轮尚未实现导入解析或画像执行器，不会返回模拟成功。");
     }
 }

@@ -43,7 +43,7 @@
 
 ### 2.3 文件导入 IM
 
-以下 PDF／OCR 案例按 D04 当前建议编写；导入方案确认后同步调整，未确认前不视为冻结的格式要求。
+首个导入切片支持文本型 PDF，不支持 OCR。当前边界见 [PDF 导入说明](../backend/pdf-import.md)；后端 `PdfImportTest` 和 `BackendIntegrationTest` 覆盖以下主要路径，MySQL、复杂版面识别质量和生产环境另行验收。
 
 | ID | 操作／输入 | 必须满足的预期 |
 |---|---|---|

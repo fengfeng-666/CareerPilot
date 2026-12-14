@@ -13,9 +13,10 @@ import tools.jackson.databind.JsonNode;
 public class ResumeService {
     private final JdbcTemplate db;
     private final JsonCodec json;
-    ResumeService(JdbcTemplate db, JsonCodec json) { this.db=db; this.json=json; }
+    private final ResumeSources evidence;
+    ResumeService(JdbcTemplate db, JsonCodec json, ResumeSources evidence) { this.db=db; this.json=json; this.evidence=evidence; }
     private String id() { return UUID.randomUUID().toString(); }
-    private void ownerLock(String owner) {
+    void ownerLock(String owner) {
         if (db.queryForList("SELECT id FROM cp_user WHERE id=? FOR UPDATE",owner).isEmpty()) throw new ApiException(401,"AUTH_REQUIRED","请重新登录。");
     }
     private Map<String,Object> resumeRow(String owner, String id, boolean allowDeleted) {
@@ -50,7 +51,7 @@ public class ResumeService {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.write(payload).getBytes(StandardCharsets.UTF_8))); }
         catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
-    private String replay(String owner,String operation,String key,JsonNode payload) {
+    String replay(String owner,String operation,String key,JsonNode payload) {
         if (key==null || !key.matches("[A-Za-z0-9_.:-]{8,128}")) throw new ApiException(422,"IDEMPOTENCY_KEY_REQUIRED","请提供有效的请求标识。");
         var rows=db.queryForList("SELECT * FROM cp_idempotency WHERE owner_id=? AND operation=? AND request_key=?",owner,operation,key);
         if (rows.isEmpty()) return null;
@@ -59,10 +60,10 @@ public class ResumeService {
         if (!hash(payload).equals(row.get("request_hash"))) throw new ApiException(409,"IDEMPOTENCY_CONFLICT","同一请求标识不能用于不同内容。");
         return (String)row.get("result_id");
     }
-    private void remember(String owner,String operation,String key,JsonNode payload,String result) {
+    void remember(String owner,String operation,String key,JsonNode payload,String result) {
         db.update("INSERT INTO cp_idempotency(owner_id,operation,request_key,request_hash,result_id,status) VALUES(?,?,?,?,?,?)",owner,operation,key,hash(payload),result,"COMPLETED");
     }
-    private void validate(JsonNode content) {
+    void validate(JsonNode content) {
         if (content==null || !content.isObject() || !content.path("basic").isObject() || !content.path("basic").path("displayName").isString() || content.path("basic").path("displayName").asString().isBlank()) throw new ApiException(422,"VALIDATION_ERROR","请填写展示名。");
         Set<String> permitted=Set.of("basic","education","skills","projects","experiences","links");
         if (json.write(content).length()>100_000) throw new ApiException(422,"VALIDATION_ERROR","简历内容过大。");
@@ -154,7 +155,8 @@ public class ResumeService {
         if (!payload.path("expectedVersion").isInt() || payload.path("expectedVersion").asInt()!=((Number)current.get("version_no")).intValue()) throw new ApiException(409,"VERSION_CONFLICT","简历已有新版本，请核对后重试。");
         var content=payload.get("content"); validate(content);
         String versionId=id(),created=Instant.now().toString(); int next=((Number)current.get("version_no")).intValue()+1;
-        db.update("INSERT INTO cp_resume_version(id,resume_id,version_no,content_json,sources_json,created_at) VALUES(?,?,?,?,?,?)",versionId,resumeId,next,json.write(content),json.write(sources(content)),created);
+        var retained=evidence.edited(json.read((String)current.get("content_json")),content,json.read((String)current.get("sources_json")));
+        db.update("INSERT INTO cp_resume_version(id,resume_id,version_no,content_json,sources_json,created_at) VALUES(?,?,?,?,?,?)",versionId,resumeId,next,json.write(content),json.write(retained),created);
         db.update("UPDATE cp_resume SET current_version_id=?,row_version=row_version+1 WHERE id=?",versionId,resumeId);
         remember(owner,operation,key,payload,versionId);
         return versionView(versionRow(resumeId,versionId));
@@ -167,6 +169,8 @@ public class ResumeService {
         if(previous!=null) return deletion(owner,previous);
         if(Boolean.TRUE.equals(row.get("deleted"))) throw new ApiException(410,"RESOURCE_DELETED","资料已删除。");
         String deletionId=id();
+        for (var imported:db.queryForList("SELECT id FROM cp_resume_import WHERE owner_id=? AND deleted=FALSE AND (resume_id=? OR status<>'CONFIRMED')",owner,resumeId))
+            ResumeImportService.erase(db,owner,(String)imported.get("id"));
         db.update("UPDATE cp_idempotency SET status='DELETED',result_id=NULL WHERE owner_id=? AND (operation=? OR operation=?)",owner,"resume-create","resume-version:"+resumeId);
         db.update("DELETE FROM cp_resume_version WHERE resume_id=?",resumeId);
         db.update("UPDATE cp_resume SET current_version_id=NULL,deleted=TRUE,row_version=row_version+1 WHERE id=?",resumeId);
@@ -190,7 +194,30 @@ public class ResumeService {
         } else { result.put("resume",null); result.put("versions",List.of()); }
         result.put("tasks",List.of());
         for(String name:List.of("import","profile","clarification","catalog","recommendation","selection","deletion")) result.put(name,null);
-        result.put("capabilities",Map.of("resume",true,"modelConfig",true,"analysis",false,"resumeImport",false));
+        result.put("capabilities",Map.of("resume",true,"modelConfig",true,"analysis",false,"resumeImport",true));
         return result;
+    }
+    /** Called inside the import confirmation's user-locked transaction. */
+    Map<String,Object> saveImported(String owner,String resumeId,JsonNode content,JsonNode payload,List<Map<String,Object>> sources) {
+        validate(content);
+        String versionId=id(),created=Instant.now().toString();
+        int next=1;
+        if(resumeId==null) {
+            if(!list(owner).isEmpty()) throw new ApiException(409,"RESUME_EXISTS","已有简历，请重新导入到当前简历。");
+            if(!payload.path("expectedVersion").isMissingNode() && !payload.path("expectedVersion").isNull())
+                throw new ApiException(409,"VERSION_CONFLICT","导入目标已变化，请重新导入。");
+            resumeId=id();
+            db.update("INSERT INTO cp_resume(id,owner_id,current_version_id,row_version,deleted,created_at) VALUES(?,?,?,?,?,?)",resumeId,owner,versionId,1,false,created);
+        } else {
+            var row=resumeRow(owner,resumeId,false);
+            var current=versionRow(resumeId,(String)row.get("current_version_id"));
+            int version=((Number)current.get("version_no")).intValue();
+            if(!payload.path("expectedVersion").isInt() || payload.path("expectedVersion").asInt()!=version)
+                throw new ApiException(409,"VERSION_CONFLICT","简历已有新版本，请核对后重试。");
+            next=version+1;
+            db.update("UPDATE cp_resume SET current_version_id=?,row_version=row_version+1 WHERE id=?",versionId,resumeId);
+        }
+        db.update("INSERT INTO cp_resume_version(id,resume_id,version_no,content_json,sources_json,created_at) VALUES(?,?,?,?,?,?)",versionId,resumeId,next,json.write(content),json.write(sources),created);
+        return versionView(versionRow(resumeId,versionId));
     }
 }

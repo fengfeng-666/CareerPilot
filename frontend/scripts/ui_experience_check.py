@@ -14,7 +14,7 @@ def no_overflow(page):
 
 
 def demo_checks(browser, url):
-    context = browser.new_context(viewport={"width": 1440, "height": 1000})
+    context = browser.new_context(viewport={"width": 1440, "height": 1000}, reduced_motion="no-preference")
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -30,6 +30,8 @@ def demo_checks(browser, url):
     page.get_by_role("button", name="确认并保存", exact=True).click()
     page.get_by_role("button", name="开始画像分析", exact=True).click()
     page.locator("dialog").wait_for(state="visible")
+    assert page.locator("dialog").evaluate("(el) => getComputedStyle(el).animationName") == "dialog-enter"
+    assert page.locator("dialog").evaluate("(el) => getComputedStyle(el, '::backdrop').animationName") == "content-enter"
     # Native focus containment, real backdrop dismissal and focus restoration.
     for _ in range(10):
         page.keyboard.press("Tab")
@@ -62,6 +64,7 @@ def demo_checks(browser, url):
             page.evaluate("(route) => location.hash = route", route)
             page.wait_for_function("(route) => location.hash === '#' + route", arg=route)
             page.get_by_role("heading", name={"home": "总览", "resume": "我的简历", "import": "导入简历", "task": "分析进度", "profile": "能力画像", "directions": "方向探索", "privacy": "资料与隐私", "models": "模型配置"}[route], exact=True).wait_for()
+            assert page.locator(".page-view").evaluate("(el) => getComputedStyle(el).animationName") == "content-enter"
             no_overflow(page)
     page.set_viewport_size({"width": 390, "height": 844})
     page.evaluate("location.hash = 'directions'")
@@ -73,6 +76,8 @@ def demo_checks(browser, url):
     page.get_by_role("button", name="依据与未知项", exact=True).first.click()
     page.emulate_media(reduced_motion="reduce")
     assert page.locator("dialog").evaluate("(el) => getComputedStyle(el).animationName") == "none"
+    assert page.locator("dialog").evaluate("(el) => getComputedStyle(el, '::backdrop').animationName") == "none"
+    assert page.locator(".page-view").evaluate("(el) => getComputedStyle(el).animationName") == "none"
     page.keyboard.press("Escape")
     assert page.locator("dialog").count() == 0
     assert not errors, errors

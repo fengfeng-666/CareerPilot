@@ -59,14 +59,15 @@ onUnmounted(() => favicon?.remove());
       <a class="skip-link" href="#main" @click.prevent="focusMain">跳到主要内容</a>
       <aside class="sidebar" aria-label="应用侧栏">
         <a class="brand" href="#home" title="CareerPilot · 总览" aria-label="CareerPilot · 总览">
-          <img :src="collapsed ? mark : logo" alt="CareerPilot" />
+          <img class="brand-logo" :src="logo" alt="" aria-hidden="true" />
+          <img class="brand-mark" :src="mark" alt="" aria-hidden="true" />
         </a>
         <button type="button" class="btn btn-text sidebar-toggle" :aria-expanded="!collapsed"
           aria-controls="sidebar-navigation sidebar-utilities" :title="collapsed ? '展开侧栏' : '折叠侧栏'"
           :aria-label="collapsed ? '展开侧栏' : '折叠侧栏'" @click="collapsed = !collapsed">
           <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-            <path d="M3 4h18v16H3V4ZM9 4v16" /><path :d="collapsed ? 'm13 9 3 3-3 3' : 'm16 9-3 3 3 3'" />
+            <path d="M3 4h18v16H3V4ZM9 4v16" /><path class="sidebar-chevron" d="m16 9-3 3 3 3" />
           </svg>
           <span class="nav-label" :hidden="collapsed">折叠侧栏</span>
         </button>
@@ -75,7 +76,7 @@ onUnmounted(() => favicon?.remove());
             :aria-label="item.label" :aria-current="activeKey === item.key ? 'page' : undefined">
             <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path :d="item.path" /></svg>
-            <span class="nav-label" :hidden="collapsed">{{ item.label }}</span>
+            <span class="nav-label" :aria-hidden="collapsed">{{ item.label }}</span>
           </a>
         </nav>
         <div id="sidebar-utilities" class="sidebar-utilities">
@@ -83,7 +84,7 @@ onUnmounted(() => favicon?.remove());
             :title="item.label" :aria-label="item.label" :aria-current="route === item.key ? 'page' : undefined">
             <svg class="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path :d="item.path" /></svg>
-            <span class="nav-label" :hidden="collapsed">{{ item.label }}</span>
+            <span class="nav-label" :aria-hidden="collapsed">{{ item.label }}</span>
           </a>
         </div>
       </aside>
@@ -107,7 +108,7 @@ onUnmounted(() => favicon?.remove());
             <p class="feedback error" role="alert">{{ loadError }}</p>
             <button type="button" class="btn btn-primary" :disabled="busy" @click="refresh">重新读取</button>
           </template>
-          <div v-if="!loading" v-show="!loadError || route === 'models'" class="page-view">
+          <div v-if="!loading" v-show="!loadError || route === 'models'" :key="route" class="page-view">
             <p v-if="route !== 'resume' && message" class="feedback" :class="{ error: failed }" :role="failed ? 'alert' : 'status'">{{ message }}</p>
             <component :is="pages[route]" />
           </div>

@@ -43,6 +43,7 @@ interface AppBindings {
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value))) as T;
 const emptyPreferences = (): Preferences => ({ interests: [], locationPreference: null, jobIntent: null });
 const failureText = (failure: unknown, fallback = "操作失败。") => failure instanceof Error ? failure.message : fallback;
+const maxImportFileBytes = 2 * 1024 * 1024;
 
 export function useCareerPilot(app: AppBindings, route: Ref<Route>) {
   const { workspace, loading, error: loadError, refresh, reset, run, mode } = app;
@@ -297,6 +298,7 @@ export function useCareerPilot(app: AppBindings, route: Ref<Route>) {
   async function confirmImport(form?: HTMLFormElement) {
     const resource = workspace.value.import;
     if (busy.value || !importDraft.value || !resource) return;
+    if (resource.status !== "READY") { report("导入草稿当前不可确认，请重新读取并核对状态。", true); return; }
     const input = copy(importDraft.value);
     errors.value = validateResume(input);
     if (Object.keys(errors.value).length) {
@@ -327,6 +329,10 @@ export function useCareerPilot(app: AppBindings, route: Ref<Route>) {
     const input = mode === "demo" ? null : file.value;
     if (mode === "api" && (!input || !/\.pdf$/i.test(input.name) || (input.type && input.type !== "application/pdf"))) {
       report("请选择 PDF 文件。", true); return;
+    }
+    if (mode === "api" && input) {
+      if (input.size === 0) { report("PDF 文件为空，请选择包含文字内容的文件。", true); return; }
+      if (input.size > maxImportFileBytes) { report("PDF 文件不能超过 2 MiB（2,097,152 字节）。", true); return; }
     }
     const ok = await write((service, options) => service.startImport(input, options), "import",
       input ? { name: input.name, size: input.size, modified: input.lastModified } : null);

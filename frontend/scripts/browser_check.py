@@ -15,7 +15,7 @@ def run(url):
         page.goto(url)
         page.get_by_role("heading", name="总览", exact=True).wait_for()
         assert page.locator("#main button").count() == 2
-        assert page.locator('.brand img').get_attribute("src") == page.locator('.mobile-brand img').get_attribute("src")
+        assert page.locator('.brand-logo').get_attribute("src") == page.locator('.mobile-brand img').get_attribute("src")
         page.screenshot(path=str(result_dir / "home-desktop.png"))
         page.get_by_role("button", name="制作简历", exact=True).click()
         page.get_by_label("展示名（必填）", exact=True).fill("合成前端测试同学")

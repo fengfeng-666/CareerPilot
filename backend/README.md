@@ -1,6 +1,6 @@
 # CareerPilot 业务后端
 
-Java 21 + Spring Boot 4.1.3 + JDBC 的首个后端切片，提供会话登录、简历持久化及版本、删除、模型配置管理。不是完整画像／推荐执行系统。
+Java 21 + Spring Boot 4.1.3 + JDBC 业务后端，提供会话登录、文本型 PDF 导入、简历持久化及版本、删除、模型配置管理。不是完整画像／推荐执行系统。
 
 ## 本轮范围
 
@@ -9,8 +9,9 @@ Java 21 + Spring Boot 4.1.3 + JDBC 的首个后端切片，提供会话登录、
 - 用户隔离；删除内容并保留必要墓碑，旧写入不能恢复已删资料。
 - `/workspace` 聚合当前已实现业务状态，前端刷新能重新读取简历。
 - 模型配置按用户隔离的 CRUD、历史版本、参数校验和密钥加密。
+- PDFBox 3.0.8 提取文本型 PDF；持久化导入、规则草稿、原文核对与来源保留、幂等确认。
 
-没有实现 PDF 解析、Python AI 服务、分析执行器、方向推荐或消息队列。工作区明确返回 `analysis=false`、`resumeImport=false`；对应创建接口返回 501，不伪装成功。
+没有实现扫描件 OCR、Python AI 服务、真实模型调用、分析执行器、方向推荐或消息队列。工作区返回 `analysis=false`、`resumeImport=true`；创建分析仍返回 501，不伪装成功。PDF 支持范围、存储和资源限制详见 [PDF 导入说明](pdf-import.md)。
 
 ## 启动与工具
 
@@ -71,11 +72,12 @@ MODEL_ALLOWED_HOSTS=<允许的精确域名，逗号分隔>
 
 - `/auth/csrf`、`/auth/register`、`/auth/login`、`/auth/logout`、`/me`。
 - `/workspace`、`/resumes`、`/resumes/{id}`、`/resumes/{id}/versions`、指定版本与删除。
-- `/deletions/{id}`：本轮数据库内容删除在事务内完成，没有原始文件、画像或推荐数据，因此完成范围仅限已实现实体。
+- `/deletions/{id}`：数据库内容删除在事务内完成，包含简历版本、相关导入及待处理 PDF 二进制；不包含尚未实现的画像或推荐实体。
+- `/resume-imports`：multipart 创建返回 202；`/{id}` 查询／删除，`/{id}/confirm` 确认保存。
 - `/model-configs`、`/model-configs/{id}`、`/model-configs/{id}/versions`。
-- `/analysis-tasks`：合法空列表；创建分析／导入返回明确未实现。
+- `/analysis-tasks`：合法空列表；创建分析返回明确未实现。
 
-写接口携带 `X-CSRF-TOKEN`；简历创建、保存和删除另需 `Idempotency-Key`。用户 ID 从会话提取，不接受客户端指定归属。
+写接口携带 `X-CSRF-TOKEN`；简历创建、保存、删除及导入上传、确认、删除另需 `Idempotency-Key`。用户 ID 从会话提取，不接受客户端指定归属。
 
 ## 验证
 

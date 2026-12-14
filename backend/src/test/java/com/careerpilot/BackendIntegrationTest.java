@@ -9,6 +9,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -44,6 +45,18 @@ class BackendIntegrationTest {
             assertEquals(200,call("POST","/auth/register",credentials,null).status);
             assertEquals(200,call("POST","/auth/login",credentials,null).status);
             csrf(); assertEquals(200,call("GET","/me",null,null).status);
+        }
+        Result upload(byte[] bytes,String filename,String key,String resumeId) throws Exception {
+            String boundary="CareerPilotBoundary";
+            String metadata=resumeId==null ? "" : "--"+boundary+"\r\nContent-Disposition: form-data; name=\"resumeId\"\r\n\r\n"+resumeId+"\r\n";
+            String prefix=metadata+"--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\""+filename+"\"\r\nContent-Type: application/pdf\r\n\r\n";
+            var body=HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofString(prefix),
+                HttpRequest.BodyPublishers.ofByteArray(bytes),HttpRequest.BodyPublishers.ofString("\r\n--"+boundary+"--\r\n"));
+            var builder=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1/resume-imports"))
+                .timeout(Duration.ofSeconds(15)).header("Content-Type","multipart/form-data; boundary="+boundary).header("Idempotency-Key",key);
+            if(csrf!=null) builder.header("X-CSRF-TOKEN",csrf);
+            var response=http.send(builder.POST(body).build(),HttpResponse.BodyHandlers.ofString());
+            return new Result(response.statusCode(),json.read(response.body()));
         }
     }
     Map<String,Object> content(String name) { return Map.of("basic",Map.of("displayName",name,"contact",Map.of()),"education",java.util.List.of(),"skills",java.util.List.of(),"projects",java.util.List.of(),"experiences",java.util.List.of(),"links",java.util.List.of()); }
@@ -89,5 +102,46 @@ class BackendIntegrationTest {
         var client=new Client(); client.registerAndLogin();
         assertFalse(client.call("GET","/workspace",null,null).body.path("data").path("capabilities").path("analysis").asBoolean());
         assertEquals(501,client.call("POST","/analysis-tasks",Map.of(),UUID.randomUUID().toString()).status);
+    }
+    @Test void actualMultipartUploadPollAndConfirmPreservesEvidence() throws Exception {
+        var alice=new Client();alice.registerAndLogin();
+        var bob=new Client();bob.registerAndLogin();
+        assertTrue(alice.call("GET","/workspace",null,null).body.path("data").path("capabilities").path("resumeImport").asBoolean());
+        byte[] pdf=PdfImportTest.pdf("Name: HTTP Import\nEmail: http@example.com\nSkills\nJava, SQL");
+        String uploadKey=UUID.randomUUID().toString();
+        var uploaded=alice.upload(pdf,"resume.pdf",uploadKey,null);
+        assertEquals(202,uploaded.status);
+        String id=uploaded.body.path("data").path("id").asString();
+        assertEquals(id,alice.upload(pdf,"resume.pdf",uploadKey,null).body.path("data").path("id").asString());
+        assertEquals(404,bob.call("GET","/resume-imports/"+id,null,null).status);
+        assertEquals(404,bob.call("DELETE","/resume-imports/"+id,null,UUID.randomUUID().toString()).status);
+        JsonNode resource=null;
+        long deadline=System.nanoTime()+Duration.ofSeconds(35).toNanos();
+        while(System.nanoTime()<deadline) {
+            resource=alice.call("GET","/workspace",null,null).body.path("data").path("import");
+            if(!java.util.Set.of("UPLOADED","PARSING").contains(resource.path("status").asString())) break;
+            Thread.sleep(100);
+        }
+        assertNotNull(resource);assertEquals("READY",resource.path("status").asString(),json.write(resource));
+        assertEquals("HTTP Import",resource.path("content").path("basic").path("displayName").asString());
+        var payload=Map.of("content",resource.path("content"),"expectedRowVersion",resource.path("rowVersion").asLong());
+        String confirmKey=UUID.randomUUID().toString();
+        var saved=alice.call("POST","/resume-imports/"+id+"/confirm",payload,confirmKey);
+        assertEquals(200,saved.status);
+        String versionId=saved.body.path("data").path("id").asString();
+        assertEquals(versionId,alice.call("POST","/resume-imports/"+id+"/confirm",payload,confirmKey).body.path("data").path("id").asString());
+        assertTrue(json.write(saved.body.path("data").path("sources")).contains("FILE_EXTRACT"));
+        assertEquals(1,alice.call("GET","/workspace",null,null).body.path("data").path("versions").size());
+    }
+    @Test void uploadRejectsBadFilesAndMissingCsrfWithSafeErrors() throws Exception {
+        var client=new Client();client.registerAndLogin();
+        assertEquals(422,client.upload("not PDF".getBytes(StandardCharsets.UTF_8),"resume.pdf",UUID.randomUUID().toString(),null).status);
+        assertEquals(415,client.upload("%PDF-data".getBytes(StandardCharsets.UTF_8),"file.txt",UUID.randomUUID().toString(),null).status);
+        var tooLarge=client.upload(new byte[PdfTextExtractor.MAX_BYTES+1],"large.pdf",UUID.randomUUID().toString(),null);
+        assertEquals(413,tooLarge.status);
+        assertEquals("FILE_TOO_LARGE",tooLarge.body.path("error").path("code").asString());
+        assertEquals(415,client.call("POST","/resume-imports",Map.of(),UUID.randomUUID().toString()).status);
+        client.csrf=null;
+        assertEquals(403,client.upload(PdfImportTest.pdf("Name: Missing token"),"resume.pdf",UUID.randomUUID().toString(),null).status);
     }
 }
