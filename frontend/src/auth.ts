@@ -42,7 +42,9 @@ export async function accountRequest<T>(path: string, method = "GET", body?: unk
   let result;
   try { result = await response.json(); } catch { throw new ApiError("INVALID_RESPONSE", "服务响应不完整，请先读取确认操作结果。", method !== "GET"); }
   if (!response.ok) {
-    throw new ApiError(result.error?.code ?? "REQUEST_FAILED", response.status >= 500 ? "服务暂时不可用。" : result.error?.message ?? "操作失败。", result.error?.retryable ?? response.status >= 500);
+    const code = result.error?.code ?? "REQUEST_FAILED";
+    const safeConfigError = code === "MODEL_ALLOWED_HOSTS_UNAVAILABLE" || code === "MODEL_KEY_UNAVAILABLE";
+    throw new ApiError(code, response.status >= 500 && !safeConfigError ? "服务暂时不可用。" : result.error?.message ?? "操作失败。", result.error?.retryable ?? response.status >= 500);
   }
   return result.data;
 }

@@ -10,6 +10,7 @@ frontend/*.tsbuildinfo
 __pycache__/
 *.pyc
 backend/target/
+gateway/target/
 backend/data/
 backend/.env
 backend/.env.*

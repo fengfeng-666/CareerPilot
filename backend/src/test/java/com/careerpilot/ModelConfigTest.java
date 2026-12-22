@@ -360,8 +360,20 @@ class ModelConfigTest {
         assertApi(422, "VALIDATION_ERROR", () -> service.create(OWNER, input));
         input.modelName = "test-model";
         input.baseUrl = "https://api.example.test/" + "x".repeat(500);
-        assertApi(422, "VALIDATION_ERROR", () -> service.create(OWNER, input));
-        input.baseUrl = "https://api.example.test/v1";
+        ApiException tooLong = assertThrows(ApiException.class, () -> service.create(OWNER, input));
+        assertEquals(422, tooLong.status());
+        assertEquals("baseUrl 最多 500 字符。", tooLong.getMessage());
+        input.baseUrl = "  \u0016\t ";
+        ApiException blankUrl = assertThrows(ApiException.class, () -> service.create(OWNER, input));
+        assertEquals(422, blankUrl.status());
+        assertEquals("baseUrl 不能为空。", blankUrl.getMessage());
+        input.baseUrl = "https://api.example.test/\u001fv1";
+        ApiException embeddedControl = assertThrows(ApiException.class, () -> service.create(OWNER, input));
+        assertEquals(422, embeddedControl.status());
+        assertTrue(embeddedControl.getMessage().contains("不可见控制字符"));
+        input.baseUrl = "\u0016\thttps://api.example.test/v1\u007f\u200b ";
+        input.name = "\u0016测试模型\t";
+        input.modelName = " \uFEFFtest-model\r\n";
         input.apiKey = "x".repeat(4097);
         assertApi(422, "VALIDATION_ERROR", () -> service.create(OWNER, input));
         input.apiKey = "key\nnot-valid";
@@ -377,7 +389,11 @@ class ModelConfigTest {
             assertApi(422, "VALIDATION_ERROR", () -> service.create(OWNER, input));
         }
         input.maxRetries = 0;
-        assertFalse(service.create(OWNER, input).hasApiKey());
+        var trimmed = service.create(OWNER, input);
+        assertFalse(trimmed.hasApiKey());
+        assertEquals("测试模型", trimmed.name());
+        assertEquals("https://api.example.test/v1", trimmed.baseUrl());
+        assertEquals("test-model", trimmed.modelName());
         input.timeoutSeconds = 120;
         input.maxRetries = 3;
         assertEquals(120, service.create(OWNER, input).timeoutSeconds());

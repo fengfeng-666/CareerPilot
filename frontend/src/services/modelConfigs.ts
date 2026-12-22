@@ -31,6 +31,26 @@ export interface ModelConfigInput extends Omit<ModelConfigDraft, "apiKey"> {
   expectedRowVersion?: number;
 }
 
+const INVISIBLE_TEXT_NOISE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200D\uFEFF]/g;
+const ISO_CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/;
+
+export function sanitizeModelConfigText(value: string): string {
+  return value.replace(INVISIBLE_TEXT_NOISE, "").trim();
+}
+
+export function hasControlChars(value: string): boolean {
+  return ISO_CONTROL_CHARS.test(value);
+}
+
+export function normalizeModelConfigDraft(draft: ModelConfigDraft): ModelConfigDraft {
+  return {
+    ...draft,
+    name: sanitizeModelConfigText(draft.name),
+    baseUrl: sanitizeModelConfigText(draft.baseUrl),
+    modelName: sanitizeModelConfigText(draft.modelName),
+  };
+}
+
 export async function listModelConfigs(): Promise<ModelConfig[]> {
   const result = await accountRequest<{ items: ModelConfig[] }>("/model-configs");
   if (!Array.isArray(result?.items)) throw new Error("配置列表响应不完整，请重新读取。");

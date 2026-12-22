@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import {
-  createModelConfig, deleteModelConfig, listModelConfigs, updateModelConfig,
+  createModelConfig, deleteModelConfig, hasControlChars, listModelConfigs,
+  normalizeModelConfigDraft, sanitizeModelConfigText, updateModelConfig,
 } from "../services/modelConfigs";
 import type { ModelConfig, ModelConfigDraft, ModelConfigInput } from "../services/modelConfigs";
 
@@ -140,13 +141,25 @@ async function reread() {
   }
 }
 
+function normalizeField(field: "name" | "baseUrl" | "modelName") {
+  const cleaned = sanitizeModelConfigText(draft.value[field]);
+  if (draft.value[field] !== cleaned) draft.value[field] = cleaned;
+}
+
 function validateDraft() {
+  draft.value = normalizeModelConfigDraft(draft.value);
   const validation: Record<string, string> = {};
   form.value?.querySelectorAll<HTMLInputElement>("input[name]").forEach(input => {
+    if (input.name === "name" || input.name === "baseUrl" || input.name === "modelName") {
+      if (input.value !== draft.value[input.name]) input.value = draft.value[input.name];
+    }
     if (!input.validity.valid) validation[input.name] = input.validationMessage;
   });
   for (const field of ["name", "baseUrl", "modelName"] as const) {
     if (!draft.value[field].trim()) validation[field] = "请填写此字段。";
+  }
+  if (hasControlChars(draft.value.apiKey)) {
+    validation.apiKey = "API 密钥包含不可见控制字符，请重新粘贴或输入。";
   }
   if (draft.value.clearApiKey && draft.value.apiKey.trim()) {
     validation.apiKey = "移除已保存密钥时不能同时提交新密钥。";
@@ -184,7 +197,7 @@ async function save() {
   }
   if (!acquire()) return;
   const original = editing.value ? clone(editing.value) : null;
-  const payload: ModelConfigInput = { ...clone(draft.value), apiKey: draft.value.apiKey || null };
+  const payload: ModelConfigInput = { ...clone(draft.value), apiKey: draft.value.apiKey.trim() ? draft.value.apiKey : null };
   try {
     if (original) await updateModelConfig(original.id, { ...payload, expectedRowVersion: original.rowVersion });
     else await createModelConfig(payload);
@@ -360,18 +373,18 @@ onBeforeUnmount(() => {
           <h2>{{ editing ? "编辑配置" : "新建配置" }}</h2>
           <label class="field">
             <span>配置名称</span>
-            <input v-model="draft.name" name="name" aria-label="配置名称" required maxlength="80" :aria-invalid="errors.name ? true : undefined" :aria-describedby="errors.name ? 'model-name-error' : undefined" @input="clearFieldError('name')" />
+            <input v-model="draft.name" name="name" aria-label="配置名称" required maxlength="80" :aria-invalid="errors.name ? true : undefined" :aria-describedby="errors.name ? 'model-name-error' : undefined" @input="clearFieldError('name')" @blur="normalizeField('name')" />
             <p v-if="errors.name" id="model-name-error" class="field-error">{{ errors.name }}</p>
           </label>
           <p class="meta">协议：OpenAI 兼容</p>
           <label class="field">
             <span>服务地址</span>
-            <input v-model="draft.baseUrl" name="baseUrl" aria-label="服务地址" type="url" required placeholder="https://api.example.com/v1" maxlength="500" :aria-invalid="errors.baseUrl ? true : undefined" :aria-describedby="errors.baseUrl ? 'model-url-error' : undefined" @input="clearFieldError('baseUrl')" />
+            <input v-model="draft.baseUrl" name="baseUrl" aria-label="服务地址" type="url" required placeholder="https://api.example.com/v1" maxlength="500" :aria-invalid="errors.baseUrl ? true : undefined" :aria-describedby="errors.baseUrl ? 'model-url-error' : undefined" @input="clearFieldError('baseUrl')" @blur="normalizeField('baseUrl')" />
             <p v-if="errors.baseUrl" id="model-url-error" class="field-error">{{ errors.baseUrl }}</p>
           </label>
           <label class="field">
             <span>模型名称</span>
-            <input v-model="draft.modelName" name="modelName" aria-label="模型名称" required maxlength="100" :aria-invalid="errors.modelName ? true : undefined" :aria-describedby="errors.modelName ? 'model-model-error' : undefined" @input="clearFieldError('modelName')" />
+            <input v-model="draft.modelName" name="modelName" aria-label="模型名称" required maxlength="100" :aria-invalid="errors.modelName ? true : undefined" :aria-describedby="errors.modelName ? 'model-model-error' : undefined" @input="clearFieldError('modelName')" @blur="normalizeField('modelName')" />
             <p v-if="errors.modelName" id="model-model-error" class="field-error">{{ errors.modelName }}</p>
           </label>
           <label class="field">
