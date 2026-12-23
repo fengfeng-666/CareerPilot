@@ -1,5 +1,7 @@
 package com.careerpilot;
 
+import com.careerpilot.common.JsonCodec;
+import com.careerpilot.pdf.PdfTextExtractor;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.URI;
@@ -19,8 +21,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT, properties={
     "spring.datasource.url=jdbc:h2:mem:integration;MODE=MySQL;DB_CLOSE_DELAY=-1",
+    "spring.datasource.username=sa",
+    "spring.datasource.password=",
     "careerpilot.model-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-    "careerpilot.model-allowed-hosts=api.openai.com"
+    "careerpilot.model-allowed-hosts=api.openai.com",
+    "careerpilot.ai-service.base-url="
 })
 class BackendIntegrationTest {
     @LocalServerPort int port;

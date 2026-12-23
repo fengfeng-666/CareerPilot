@@ -1,5 +1,15 @@
 package com.careerpilot;
 
+import com.careerpilot.common.ApiException;
+import com.careerpilot.common.JsonCodec;
+import com.careerpilot.pdf.PdfExtractionProcess;
+import com.careerpilot.pdf.PdfTextExtractor;
+import com.careerpilot.pdf.ResumeDraftParser;
+import com.careerpilot.pdf.ResumeSources;
+import com.careerpilot.repository.ResumeImportRepository;
+import com.careerpilot.service.ResumeImportService;
+import com.careerpilot.service.ResumeService;
+import com.careerpilot.worker.ResumeImportWorker;
 import java.io.ByteArrayOutputStream;
 import java.time.Instant;
 import java.util.*;
@@ -17,11 +27,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(properties={
     "spring.datasource.url=jdbc:h2:mem:pdfimports;MODE=MySQL;DB_CLOSE_DELAY=-1",
+    "spring.datasource.username=sa",
+    "spring.datasource.password=",
     "careerpilot.resume-import.worker-enabled=false"
 })
 class PdfImportTest {
     @Autowired JdbcTemplate db;
     @Autowired JsonCodec json;
+    @Autowired ResumeImportRepository importRepository;
     @Autowired ResumeImportService imports;
     @Autowired ResumeService resumes;
     @Autowired ResumeDraftParser parser;
@@ -52,7 +65,7 @@ class PdfImportTest {
     }
     String key() { return UUID.randomUUID().toString(); }
     MockMultipartFile file(byte[] bytes) { return new MockMultipartFile("file","resume.pdf","application/pdf",bytes); }
-    ResumeImportWorker worker() { return new ResumeImportWorker(db,json,resumes,isolatedExtractor,parser,transactions); }
+    ResumeImportWorker worker() { return new ResumeImportWorker(importRepository,imports,json,resumes,isolatedExtractor,parser,transactions); }
     Map<String,Object> ready(String owner,String resumeId) throws Exception {
         var uploaded=imports.upload(owner,key(),resumeId,file(pdf("Name: Test User\nEmail: test@example.com\nSkills\nJava, Python, SQL\nProject: Search\nGoal: Test project")));
         try(var ignored=new WorkerScope(worker())) { ignored.worker.run(owner,(String)uploaded.get("id")); }

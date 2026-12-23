@@ -43,3 +43,60 @@ CREATE TABLE IF NOT EXISTS cp_model_config_version (
   version_no BIGINT NOT NULL, config_json TEXT NOT NULL, encrypted_key TEXT,
   created_at VARCHAR(40) NOT NULL, UNIQUE(config_id,version_no)
 );
+CREATE TABLE IF NOT EXISTS cp_analysis_consent (
+  id VARCHAR(36) PRIMARY KEY, owner_id VARCHAR(36) NOT NULL,
+  notice_version VARCHAR(40) NOT NULL, consented_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_consent_owner ON cp_analysis_consent(owner_id,notice_version);
+CREATE TABLE IF NOT EXISTS cp_direction_catalog_snapshot (
+  id VARCHAR(36) PRIMARY KEY, catalog_version VARCHAR(40) NOT NULL,
+  entries_json TEXT NOT NULL, created_at VARCHAR(40) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cp_profile_head (
+  resume_version_id VARCHAR(36) PRIMARY KEY, owner_id VARCHAR(36) NOT NULL,
+  current_confirmed_profile_version_id VARCHAR(36), row_version BIGINT NOT NULL, updated_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_profile_head_owner ON cp_profile_head(owner_id);
+CREATE TABLE IF NOT EXISTS cp_profile_version (
+  id VARCHAR(36) PRIMARY KEY, owner_id VARCHAR(36) NOT NULL,
+  resume_version_id VARCHAR(36) NOT NULL, previous_version_id VARCHAR(36),
+  status VARCHAR(24) NOT NULL, conclusions_json TEXT NOT NULL, preferences_json TEXT NOT NULL,
+  unknowns_json TEXT NOT NULL, sources_json TEXT NOT NULL, confirmed_at VARCHAR(40), created_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_profile_version_owner ON cp_profile_version(owner_id,resume_version_id,created_at);
+CREATE TABLE IF NOT EXISTS cp_analysis_task (
+  id VARCHAR(36) PRIMARY KEY, owner_id VARCHAR(36) NOT NULL,
+  resume_id VARCHAR(36) NOT NULL, resume_version_id VARCHAR(36) NOT NULL,
+  task_type VARCHAR(32) NOT NULL, status VARCHAR(32) NOT NULL, step VARCHAR(40) NOT NULL,
+  row_version BIGINT NOT NULL, execution_id VARCHAR(36), lease_expires_at VARCHAR(40),
+  input_profile_version_id VARCHAR(36), draft_profile_version_id VARCHAR(36),
+  catalog_snapshot_id VARCHAR(36), clarification_round_id VARCHAR(36),
+  clarification_rounds INTEGER NOT NULL, recommendation_id VARCHAR(36),
+  failure_code VARCHAR(64), safe_message VARCHAR(500), retry_of_task_id VARCHAR(36),
+  supplement_sources_json TEXT NOT NULL, created_at VARCHAR(40) NOT NULL, updated_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_analysis_task_owner ON cp_analysis_task(owner_id,created_at);
+CREATE INDEX IF NOT EXISTS idx_analysis_task_status ON cp_analysis_task(status,lease_expires_at);
+CREATE TABLE IF NOT EXISTS cp_clarification_round (
+  id VARCHAR(36) PRIMARY KEY, task_id VARCHAR(36) NOT NULL, owner_id VARCHAR(36) NOT NULL,
+  round_no INTEGER NOT NULL, questions_json TEXT NOT NULL, answers_json TEXT,
+  status VARCHAR(24) NOT NULL, created_at VARCHAR(40) NOT NULL, answered_at VARCHAR(40)
+);
+CREATE INDEX IF NOT EXISTS idx_clarification_task ON cp_clarification_round(task_id,round_no);
+CREATE TABLE IF NOT EXISTS cp_recommendation (
+  id VARCHAR(36) PRIMARY KEY, owner_id VARCHAR(36) NOT NULL, task_id VARCHAR(36) NOT NULL,
+  profile_version_id VARCHAR(36) NOT NULL, catalog_snapshot_id VARCHAR(36) NOT NULL,
+  candidates_json TEXT NOT NULL, empty_reason VARCHAR(500), disclaimer VARCHAR(500) NOT NULL, created_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_recommendation_owner ON cp_recommendation(owner_id,created_at);
+CREATE TABLE IF NOT EXISTS cp_direction_selection (
+  id VARCHAR(36) PRIMARY KEY, owner_id VARCHAR(36) NOT NULL, profile_version_id VARCHAR(36) NOT NULL,
+  catalog_snapshot_id VARCHAR(36) NOT NULL, recommendation_id VARCHAR(36),
+  decision VARCHAR(24) NOT NULL, selected_direction_ids_json TEXT NOT NULL, created_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_selection_owner ON cp_direction_selection(owner_id,created_at);
+CREATE TABLE IF NOT EXISTS cp_task_event (
+  event_id VARCHAR(64) PRIMARY KEY, task_id VARCHAR(36) NOT NULL, execution_id VARCHAR(36) NOT NULL,
+  step VARCHAR(40) NOT NULL, event_type VARCHAR(40) NOT NULL, payload_hash VARCHAR(64) NOT NULL, created_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_task_event_task ON cp_task_event(task_id);

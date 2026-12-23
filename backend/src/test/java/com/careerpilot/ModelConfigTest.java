@@ -1,5 +1,14 @@
 package com.careerpilot;
 
+import com.careerpilot.common.ApiException;
+import com.careerpilot.common.ApiResponses;
+import com.careerpilot.common.JsonCodec;
+import com.careerpilot.controller.ModelConfigController;
+import com.careerpilot.repository.ModelConfigRepository;
+import com.careerpilot.repository.UserRepository;
+import com.careerpilot.security.EndpointPolicy;
+import com.careerpilot.security.SecretCipher;
+import com.careerpilot.service.ModelConfigService;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -66,9 +75,11 @@ class ModelConfigTest {
         @Bean EndpointPolicy endpointPolicy() {
             return new EndpointPolicy("api.example.test", host -> new InetAddress[]{publicIp()});
         }
-        @Bean ModelConfigService modelConfigService(JdbcTemplate db, JsonCodec json,
-                                                    SecretCipher cipher, EndpointPolicy endpoints) {
-            return new ModelConfigService(db, json, cipher, endpoints);
+        @Bean ModelConfigRepository modelConfigRepository(JdbcTemplate db) { return new ModelConfigRepository(db); }
+        @Bean UserRepository userRepository(JdbcTemplate db) { return new UserRepository(db); }
+        @Bean ModelConfigService modelConfigService(ModelConfigRepository configs, UserRepository users,
+                                                    JsonCodec json, SecretCipher cipher, EndpointPolicy endpoints) {
+            return new ModelConfigService(configs, users, json, cipher, endpoints);
         }
     }
 
@@ -494,8 +505,10 @@ class ModelConfigTest {
 
     private ModelConfigService serviceWithKey(String configuredKey) {
         String beanName = "modelConfigService-" + UUID.randomUUID();
+        var configs = context.getBean(ModelConfigRepository.class);
+        var users = context.getBean(UserRepository.class);
         context.registerBean(beanName, ModelConfigService.class,
-                () -> new ModelConfigService(db, json, new SecretCipher(configuredKey), endpoints));
+                () -> new ModelConfigService(configs, users, json, new SecretCipher(configuredKey), endpoints));
         return context.getBean(beanName, ModelConfigService.class);
     }
 

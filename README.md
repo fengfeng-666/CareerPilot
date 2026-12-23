@@ -4,74 +4,143 @@
 
 CareerPilot 面向计算机类在校生与应届生，从用户导入或制作的简历出发，通过证据整理、必要澄清和用户确认形成能力画像，再提供可解释的职业方向探索建议，由用户主动选择感兴趣的方向。
 
-> 当前状态：前端已迁移为 Vue 3 + TypeScript + Vite，业务后端为 Java 21 + Spring Boot，支持注册登录、文本型 PDF 导入与核对、简历持久化及版本、模型配置管理。保留独立设计原型作为历史参考。一键启动使用真实 API；单独启动前端仍默认使用内存演示。尚未实现扫描件 OCR、Python AI 服务、真实模型调用、画像分析和方向推荐，全部 MVP 尚未验收。项目名使用 CareerPilot，最终毕设题目未确定；首版网页端，后续小程序。
+> 当前状态：前端为 Vue 3 + TypeScript + Vite（含工作台重设计与三风格 A4 简历实时预览）；API 网关（`gateway/`）负责入口校验、限流与 HMAC 签名；业务后端（`backend/`）为 Java 21 + Spring Boot，已规范拆分为 Controller / Service / Repository 三层，默认接入真实 PostgreSQL 业务库；Python AI 模型端（`ai-service/`）基于 FastAPI + Pydantic v2 实现受控工作流与 OpenAI 兼容模型适配器。尚未实现扫描件 OCR 与小程序端。
 
-## 一键启动项目
+## 启动项目
 
-Windows 10／11（使用系统自带的 Windows PowerShell 5.1）下，双击项目根目录的 `start.cmd`，或在项目根目录执行：
+### 架构与端口一览
+
+| 服务 | 目录 | 默认地址 | 健康检查 |
+|---|---|---|---|
+| Vue 3 前端 | `frontend/` | http://127.0.0.1:5173/ | — |
+| API 网关层 | `gateway/` | http://127.0.0.1:8088 | http://127.0.0.1:8088/gateway/health |
+| Java 业务后端 | `backend/` | http://127.0.0.1:8080 | http://127.0.0.1:8080/api/v1/health |
+| Python AI 模型端 | `ai-service/` | http://127.0.0.1:8090 | http://127.0.0.1:8090/health |
+| PostgreSQL 业务库 | 本机服务 | `127.0.0.1:5432`（库名 `careerpilot`） | `pg_isready -h 127.0.0.1 -p 5432` |
+
+请求链路：`浏览器（5173） → Vite /api 代理 → API 网关（8088） → Java 业务后端（8080） → PostgreSQL（5432） / Python AI 模型端（8090）`。
+
+---
+
+### 方式一：完整全栈启动（macOS / Linux，推荐）
+
+#### 前置环境
+- **JDK 21** 与 **Maven 3.9+**
+- **PostgreSQL 16+**（已创建用户 `careerpilot` / 密码 `careerpilot` / 数据库 `careerpilot`）
+- **Python 3.11+** 与 **`uv`**
+- **Node.js 22.12+**
+
+#### 1. 准备 PostgreSQL 业务库
+
+确保 PostgreSQL 正在运行，首次使用时创建账号与数据库并初始化表结构：
+
+```bash
+psql -U postgres -c "CREATE USER careerpilot WITH PASSWORD 'careerpilot';"
+psql -U postgres -c "CREATE DATABASE careerpilot OWNER careerpilot;"
+PGPASSWORD=careerpilot psql -h 127.0.0.1 -p 5432 -U careerpilot -d careerpilot \
+  -f backend/src/main/resources/schema-postgresql.sql
+```
+
+> 后端启动时也会通过 `application-postgresql.properties` 自动以幂等方式检查并创建缺失表。
+
+#### 2. 启动 Python AI 模型端（终端 1 · 端口 8090）
+
+```bash
+cd ai-service
+uv sync --dev
+INTERNAL_AI_TOKEN=careerpilot-internal-dev-token \
+  uv run uvicorn app.main:app --host 127.0.0.1 --port 8090
+```
+
+#### 3. 启动 Java 业务后端（终端 2 · 端口 8080）
+
+```bash
+cd backend
+SPRING_PROFILES_ACTIVE=postgresql \
+DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/careerpilot \
+DATABASE_USER=careerpilot \
+DATABASE_PASSWORD=careerpilot \
+AI_SERVICE_URL=http://127.0.0.1:8090 \
+INTERNAL_AI_TOKEN=careerpilot-internal-dev-token \
+GATEWAY_SHARED_SECRET=careerpilot-gateway-dev-secret \
+GATEWAY_REQUIRE_SIGNATURE=true \
+  mvn spring-boot:run
+```
+
+> 如需在页面中保存用户自定义外部模型 API 密钥，可一并传入 `MODEL_ENCRYPTION_KEY`（Base64 编码的 32 字节随机密钥）与 `MODEL_ALLOWED_HOSTS`（如 `api.openai.com,api.deepseek.com`）。不要将真实密钥提交至 Git。完整环境变量模板见 [backend/.env.example](backend/.env.example)。
+
+#### 4. 启动 API 网关层（终端 3 · 端口 8088）
+
+```bash
+cd gateway
+BACKEND_UPSTREAM_URL=http://127.0.0.1:8080 \
+GATEWAY_SHARED_SECRET=careerpilot-gateway-dev-secret \
+  mvn spring-boot:run
+```
+
+> `GATEWAY_SHARED_SECRET` 需与业务后端保持一致；网关会校验路径白名单、拦截 `/internal/**`、限制请求体体积、按 IP 限流，并为转发请求注入 `HMAC-SHA256` 签名。
+
+#### 5. 启动 Vue 3 前端（终端 4 · 端口 5173）
+
+```bash
+cd frontend
+npm ci --include=dev
+VITE_DATA_MODE=api npm run dev
+```
+
+打开浏览器访问 http://127.0.0.1:5173/ ：
+- 首次进入请点击“创建账号”注册，没有默认账号；密码至少 10 位字符。
+- `frontend/vite.config.ts` 默认将 `/api` 代理至网关 `http://127.0.0.1:8088`（如需更改网关端口，可设置 `CAREERPILOT_API_PROXY_TARGET`）。
+
+---
+
+### 方式二：仅预览前端界面（演示模式，无需启动后端与数据库）
+
+只看界面交互、简历编辑与三套 A4 预览模板时，直接在 `frontend/` 启动内存演示模式：
+
+```bash
+cd frontend
+npm ci --include=dev
+npm run dev
+```
+
+访问 http://127.0.0.1:5173/ 。演示模式不上传文件、不调用模型、刷新即清除数据。
+
+---
+
+### 方式三：Windows 一键启动脚本（基础前后端）
+
+Windows 10／11 下仍可使用根目录脚本快速拉起本地基础前后端（默认使用本地文件 H2，如需完整网关、PostgreSQL 与 Python AI 服务请参考上方全栈步骤）：
 
 ```powershell
 .\start.cmd
-```
-
-也可以直接运行 PowerShell 脚本：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1
-```
-
-脚本会自动准备项目内的 Node.js 24、JDK 21、Maven 和前端开发依赖，依次启动后端、等待健康检查、启动 API 模式前端，并检查代理连通性后打开浏览器。首次运行需要联网下载工具和依赖，不需要管理员权限，不修改系统工具安装；后续复用 `.tools/` 缓存和前端依赖，`package-lock.json` 变化时重新执行 `npm ci --include=dev`。首次使用此启动器也会执行一次依赖安装。
-
-- 前端：http://127.0.0.1:5173/。
-- 后端健康检查：http://127.0.0.1:8080/api/v1/health。
-- 首次进入请注册账号，没有默认账号；密码至少 10 个字符。
-- 默认使用本地持久化 H2，数据保存在 `backend/data/`，无需另外安装 MySQL。重新启动后数据保留，但需要重新登录。
-- 保持启动终端打开，按 `Ctrl+C` 停止本次启动的两个服务及其子进程；不要直接关闭窗口，以便执行清理。不会删除数据库或停止其他已运行的服务。
-- 每次启动的前后端输出分别保存在 `.tools/logs/start/<本次运行编号>/` 下，终端会显示确切路径；这些文件不提交 Git，不要在日志中输出真实简历或密钥。
-
-可选运行方式：
-
-```powershell
-# 不自动打开浏览器
-.\start.cmd -NoBrowser
-
-# 已准备好依赖时跳过工具下载和 npm ci
-.\start.cmd -SkipInstall
-
-# 只检查本地工具、前端依赖和端口，不下载、不启动
+# 或仅检查环境：
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1 -Check
-
-# 端口被占用时改用其他端口，前端代理会同步调整
-.\start.cmd -BackendPort 18080 -FrontendPort 15173
-
-# 首次 Maven 下载较慢时，延长每个服务的启动等待时间（秒）
-.\start.cmd -StartupTimeoutSeconds 600
-
-# 启动并检查前后端及 API 代理，成功后立即停止，不打开浏览器
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1 -SkipInstall -SmokeTest
 ```
 
-端口占用、依赖安装失败、服务退出或健康检查超时会明确报错，并停止本次已启动的服务。脚本不会自动终止占用端口的进程；请自行确认并停止旧服务，或指定其他端口。当前 Vite 还会阻止同一前端工程的重复开发进程；确实需要并行调试时，可显式加 `-AllowConcurrentFrontend`，同时选择不同端口、为第二个后端设置独立的 `DATABASE_URL`，并使用 `-SkipInstall` 避免重新安装依赖干扰原进程。更改端口不会自动隔离数据库，默认 H2 文件不能被两个后端同时使用。普通运行不需要此选项。
+---
 
-`-SkipInstall` 不检查依赖是否与锁文件一致，更新依赖后请用默认方式启动。`-Check` 不验证 Maven 缓存完整性、数据库连接或模型可用性。
+### 运行全栈自动化测试
 
-启动器继承当前终端的数据库和模型环境变量，不自动加载 `.env` 文件；从资源管理器双击时无法继承另一个终端中临时设置的变量。默认无需配置模型即可运行登录和简历业务。需要保存模型 API 密钥时，先在同一终端安全设置 `MODEL_ENCRYPTION_KEY`（Base64 编码的 32 字节随机密钥）与 `MODEL_ALLOWED_HOSTS`（允许的精确域名），再运行启动命令；不要把密钥写进脚本、README 或前端变量，也不要每次重建主密钥。保存模型配置不代表已接入模型调用。MySQL 和模型配置详见[后端说明](backend/README.md)。
+```bash
+# 1. Java 业务后端（含架构分层测试 ArchitectureLayerTest 与真实 PostgreSQL 集成测试）
+mvn -f backend/pom.xml test
+
+# 2. API 网关层（路径拦截、限流、HMAC 签名测试）
+mvn -f gateway/pom.xml test
+
+# 3. Python AI 模型端（工作流、输出校验与内部认证测试）
+cd ai-service && uv run pytest -v
+
+# 4. Vue 3 前端（单元测试 + TypeScript 类型检查 + 生产构建）
+cd frontend && npm test && npm run build
+```
 
 ### 导入文本型 PDF
 
 登录后进入“导入简历”，上传不超过 2MB、1–10 页的未加密文本型 PDF。系统提取原文并生成保守规则草稿，核对、补齐字段后点击“确认并保存”。不需要配置模型，也不会把文件发送给外部模型。
 
 扫描件不支持 OCR；双栏阅读顺序、无标签项目和其他自由排版不保证自动识别，未识别信息保留在原文中。原文件只暂存于私有数据库字段，解析完成后清除；未确认草稿保留 24 小时，确认后仅在简历版本中保存必要原文来源。完整范围及限制见 [PDF 导入说明](backend/pdf-import.md)。
-
-### 单独启动前端演示
-
-只看界面、不启动后端时，在已准备 Node.js 和前端依赖的环境中执行：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/frontend.ps1 -Action dev -Mode demo
-```
-
-通常访问 http://127.0.0.1:5173/。已装 Node.js 的环境也可在 `frontend/` 内执行 `npm ci --include=dev`、`npm run dev`。[前端说明](frontend/README.md)包含工程结构、构建和测试方法。演示模式不上传文件、不调用模型，刷新清除资料；本地 API 也尚非生产安全验收环境，请使用合成数据，不要填真实简历。
 
 ## 查看设计
 
@@ -121,17 +190,17 @@ Agent 能力重点是受约束的工具调用、信息不足时进入澄清分�
 
 ## 技术方向
 
-前端和基础业务后端已有实现，其余为后续架构建议：
+当前全栈各模块职责与实现方案如下：
 
-| 部分 | 建议职责与方案 |
+| 部分 | 职责与实现方案 |
 |---|---|
-| 前端 | Vue 3 + TypeScript + Vite、轻量 CSS；结构化页面与演示／API 适配边界 |
-| Java 业务后端 | Java 21 + Spring Boot + JDBC；已实现用户、访问控制、文本型 PDF 导入、简历版本、模型配置，画像／推荐待开发 |
-| Python AI 服务 | 证据分析、澄清分支、受控工具与结构化输出；框架及模型待定 |
-| 数据库 | 本地默认持久化 H2，已提供 MySQL 配置；MySQL 及完整业务存储尚待验收 |
-| 文件存储 | 首版 PDF 暂存在私有数据库二进制字段，解析后清除；后续按容量再评估对象存储 |
-| 任务调度 | 建议先持久化任务加数据库领取；可替换为 RocketMQ 分发 |
-| Redis | 仅在缓存或限流确有需要时接入，不作为结果唯一存储 |
+| 前端 (`frontend/`) | Vue 3 + TypeScript + Vite；工作台视图、三风格 A4 简历预览与打印导出、演示／API 适配边界 |
+| API 网关 (`gateway/`) | Java 21 + Spring Boot；路径白名单、`/internal/**` 隔离、体积/头校验、IP 限流、HMAC-SHA256 签名透传 |
+| Java 业务后端 (`backend/`) | Java 21 + Spring Boot + JDBC；严格划分为 Controller / Service / Repository 三层，实现用户、PDF 导入、简历版本、模型配置及分析状态机 |
+| Python AI 服务 (`ai-service/`) | Python 3.11+ + FastAPI + Pydantic v2 + httpx；受控工具回调、澄清与画像/方向工作流、OpenAI 兼容适配器与规则兜底 |
+| 数据库 | 真实业务库默认接入 **PostgreSQL 16+**（`schema-postgresql.sql`）；单元测试支持内存 H2 |
+| 文件存储 | 首版 PDF 暂存在私有数据库二进制字段（PostgreSQL `BYTEA`），解析后清除 |
+| 任务调度 | 持久化数据库任务表 + 租约领取与超时恢复（`AnalysisTaskWorker` / `ResumeImportWorker`） |
 
 首版是否直接接入 RocketMQ、Redis 尚未确定。详细建议见[架构设计](docs/architecture.md)和[待确认事项](docs/decisions.md)。
 
@@ -141,6 +210,7 @@ Agent 能力重点是受约束的工具调用、信息不足时进入澄清分�
 
 | 文档 | 用途 |
 |---|---|
+| [20261222 架构与体验升级需求文档](docs/20261222需求文档.md) | 后端三层规范、API 网关校验、PostgreSQL 接入、Python AI 服务与前端视觉重设计需求 |
 | [开发文档索引](docs/README.md) | 阅读顺序、文档状态和维护规则 |
 | [架构设计](docs/architecture.md) | 服务边界、页面职责、任务可靠性与建议工程结构 |
 | [数据契约](docs/data-contracts.md) | 简历、证据、画像、推荐、实体与任务状态机 |

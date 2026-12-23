@@ -321,6 +321,15 @@ function removeString(list: StringList, index: number): void {
       <p v-if="errors[collection.key]" :id="`${fieldId(collection.key)}-error`" class="field-error">
         {{ errors[collection.key] }}
       </p>
+      <div v-if="collection.entries.length === 0" class="editor-empty-callout">
+        <p>当前尚未添加{{ collection.title }}条目。</p>
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm"
+          :disabled="disabled"
+          @click="addEntry(collection.key)"
+        >+ 添加第一条{{ collection.title }}</button>
+      </div>
       <div
         v-for="(entry, index) in collection.entries"
         :id="fieldId(entry.path)"

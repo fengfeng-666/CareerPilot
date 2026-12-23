@@ -343,24 +343,56 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section :aria-busy="busy">
-    <p v-if="loading" role="status">正在读取配置…</p>
-    <template v-else>
-      <button type="button" class="btn btn-secondary" :disabled="busy || uncertain" @click="openForm(null)">
+  <section class="models-shell" :aria-busy="busy">
+    <div class="section-banner card">
+      <div>
+        <h2>OpenAI 兼容模型接入</h2>
+        <p>为您的独立账号配置外部大模型端点。密钥使用服务端 AES-256-GCM 加密存储，历史版本与接口响应永不回传明文。</p>
+      </div>
+      <button type="button" class="btn btn-primary" :disabled="busy || uncertain" @click="openForm(null)">
         新增模型配置
       </button>
-      <article v-for="item in items" :key="item.id" class="direction-row">
-        <div class="row">
-          <h2>{{ item.name }}</h2>
-          <span class="meta">{{ item.enabled ? "启用" : "停用" }} · v{{ item.rowVersion }}</span>
-        </div>
-        <p>{{ item.modelName }} · {{ item.baseUrl }}</p>
-        <p class="meta">密钥：{{ item.hasApiKey ? "已配置" : "未配置" }}</p>
+    </div>
+
+    <p v-if="loading" role="status" class="loading-box">正在读取配置…</p>
+    <template v-else>
+      <div v-if="!items.length && !showForm" class="card empty-card">
+        <h3>尚未保存模型配置</h3>
+        <p>未配置外部模型时，Python AI 服务端仍可使用内置保守证据分析器；接入 OpenAI 兼容模型可提升语义归纳质量。</p>
         <div class="actions">
-          <button type="button" class="btn btn-text" :disabled="busy || uncertain" @click="openForm(item)">编辑</button>
-          <button type="button" class="btn btn-text" :disabled="busy || uncertain" @click="remove(item)">删除</button>
+          <button type="button" class="btn btn-primary" :disabled="busy || uncertain" @click="openForm(null)">立即添加配置</button>
         </div>
-      </article>
+      </div>
+
+      <div v-if="items.length" class="card-grid card-grid-2">
+        <article v-for="item in items" :key="item.id" class="card model-card" :data-enabled="item.enabled">
+          <div class="row">
+            <div class="model-card-title">
+              <h3>{{ item.name }}</h3>
+              <span class="status-pill" :class="item.enabled ? 'status-pill-success' : 'status-pill-neutral'">
+                {{ item.enabled ? "已启用" : "已停用" }}
+              </span>
+            </div>
+            <span class="meta">v{{ item.rowVersion }}</span>
+          </div>
+          <div class="model-card-meta">
+            <div><span>模型</span><strong>{{ item.modelName }}</strong></div>
+            <div><span>服务地址</span><strong class="mono-text">{{ item.baseUrl }}</strong></div>
+          </div>
+          <div class="pill-row">
+            <span class="status-pill status-pill-neutral">协议：OpenAI 兼容</span>
+            <span class="status-pill" :class="item.hasApiKey ? 'status-pill-accent' : 'status-pill-warn'">
+              密钥：{{ item.hasApiKey ? "已配置" : "未配置" }}
+            </span>
+            <span class="status-pill status-pill-neutral">超时 {{ item.timeoutSeconds }}s</span>
+            <span class="status-pill status-pill-neutral">重试 {{ item.maxRetries }} 次</span>
+          </div>
+          <div class="card-footer-actions">
+            <button type="button" class="btn btn-secondary btn-sm" :disabled="busy || uncertain" @click="openForm(item)">编辑配置</button>
+            <button type="button" class="btn btn-text btn-sm" :disabled="busy || uncertain" @click="remove(item)">删除</button>
+          </div>
+        </article>
+      </div>
     </template>
     <template v-if="!showForm">
       <p v-if="message" ref="feedback" :class="['feedback', { error: failed }]" :role="failed ? 'alert' : 'status'" :tabindex="failed ? 0 : -1">
@@ -368,28 +400,32 @@ onBeforeUnmount(() => {
       </p>
       <button v-if="failed" type="button" class="btn btn-secondary" :disabled="busy" @click="reread">重新读取配置</button>
     </template>
-      <form v-if="showForm" ref="form" class="model-form" novalidate :aria-busy="busy" @submit.prevent="save">
+      <form v-if="showForm" ref="form" class="card model-form" novalidate :aria-busy="busy" @submit.prevent="save">
         <fieldset class="model-fields" :disabled="busy || uncertain">
-          <h2>{{ editing ? "编辑配置" : "新建配置" }}</h2>
-          <label class="field">
-            <span>配置名称</span>
-            <input v-model="draft.name" name="name" aria-label="配置名称" required maxlength="80" :aria-invalid="errors.name ? true : undefined" :aria-describedby="errors.name ? 'model-name-error' : undefined" @input="clearFieldError('name')" @blur="normalizeField('name')" />
-            <p v-if="errors.name" id="model-name-error" class="field-error">{{ errors.name }}</p>
-          </label>
-          <p class="meta">协议：OpenAI 兼容</p>
+          <div class="row">
+            <h2>{{ editing ? "编辑模型配置" : "新建模型配置" }}</h2>
+            <span class="status-pill status-pill-neutral">协议：OpenAI 兼容</span>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>配置名称</span>
+              <input v-model="draft.name" name="name" aria-label="配置名称" required placeholder="例如：DeepSeek 生产模型" maxlength="80" :aria-invalid="errors.name ? true : undefined" :aria-describedby="errors.name ? 'model-name-error' : undefined" @input="clearFieldError('name')" @blur="normalizeField('name')" />
+              <p v-if="errors.name" id="model-name-error" class="field-error">{{ errors.name }}</p>
+            </label>
+            <label class="field">
+              <span>模型名称</span>
+              <input v-model="draft.modelName" name="modelName" aria-label="模型名称" required placeholder="例如：gpt-4o-mini / deepseek-chat" maxlength="100" :aria-invalid="errors.modelName ? true : undefined" :aria-describedby="errors.modelName ? 'model-model-error' : undefined" @input="clearFieldError('modelName')" @blur="normalizeField('modelName')" />
+              <p v-if="errors.modelName" id="model-model-error" class="field-error">{{ errors.modelName }}</p>
+            </label>
+          </div>
           <label class="field">
             <span>服务地址</span>
             <input v-model="draft.baseUrl" name="baseUrl" aria-label="服务地址" type="url" required placeholder="https://api.example.com/v1" maxlength="500" :aria-invalid="errors.baseUrl ? true : undefined" :aria-describedby="errors.baseUrl ? 'model-url-error' : undefined" @input="clearFieldError('baseUrl')" @blur="normalizeField('baseUrl')" />
             <p v-if="errors.baseUrl" id="model-url-error" class="field-error">{{ errors.baseUrl }}</p>
           </label>
           <label class="field">
-            <span>模型名称</span>
-            <input v-model="draft.modelName" name="modelName" aria-label="模型名称" required maxlength="100" :aria-invalid="errors.modelName ? true : undefined" :aria-describedby="errors.modelName ? 'model-model-error' : undefined" @input="clearFieldError('modelName')" @blur="normalizeField('modelName')" />
-            <p v-if="errors.modelName" id="model-model-error" class="field-error">{{ errors.modelName }}</p>
-          </label>
-          <label class="field">
             <span>API 密钥{{ editing?.hasApiKey ? "（留空保留）" : "" }}</span>
-            <input v-model="draft.apiKey" name="apiKey" :aria-label="editing?.hasApiKey ? 'API 密钥（留空保留）' : 'API 密钥'" type="password" autocomplete="new-password" maxlength="2048" :aria-invalid="errors.apiKey ? true : undefined" :aria-describedby="errors.apiKey ? 'model-key-error' : undefined" @input="clearFieldError('apiKey'); clearFieldError('clearApiKey')" />
+            <input v-model="draft.apiKey" name="apiKey" :aria-label="editing?.hasApiKey ? 'API 密钥（留空保留）' : 'API 密钥'" type="password" autocomplete="new-password" placeholder="sk-..." maxlength="2048" :aria-invalid="errors.apiKey ? true : undefined" :aria-describedby="errors.apiKey ? 'model-key-error' : undefined" @input="clearFieldError('apiKey'); clearFieldError('clearApiKey')" />
             <p v-if="errors.apiKey" id="model-key-error" class="field-error">{{ errors.apiKey }}</p>
           </label>
           <template v-if="editing?.hasApiKey">
